@@ -21,7 +21,11 @@ data class Sentence(
     val korean: String = "",
     val words: List<Term> = emptyList(),
     val grammar: List<Term> = emptyList(),
+    val bookmarked: Boolean = false,
 )
+
+/** 문장이 원래 들어 있는 세트와 그 안의 위치. 북마크 모음처럼 여러 세트를 섞어 볼 때 원본을 찾아간다. */
+data class SentenceRef(val setId: String, val index: Int)
 
 /** JSON 파일 한 개에서 만들어진 문장 묶음. */
 data class SentenceSet(
@@ -35,11 +39,13 @@ data class SentenceSet(
  * 문장 암기 화면에서 보고 있는 세트와 현재 위치.
  *
  * [order] 는 보여 주는 순서대로 늘어놓은 [sentences] 의 위치. 섞지 않았으면 0, 1, 2…
+ * [refs] 는 [sentences] 각각의 원본 위치. 세트 하나를 열었으면 그 세트의 0, 1, 2…
  */
 data class SentenceSession(
     val setId: String,
     val title: String,
     val sentences: List<Sentence>,
+    val refs: List<SentenceRef> = sentences.indices.map { SentenceRef(setId, it) },
     val order: List<Int> = sentences.indices.toList(),
     val index: Int = 0,
     val shuffled: Boolean = false,
@@ -50,6 +56,8 @@ data class SentenceSession(
     val originalIndex: Int get() = order[index]
 
     val current: Sentence get() = sentences[originalIndex]
+
+    val currentRef: SentenceRef get() = refs[originalIndex]
 }
 
 private val SPACES = Regex("[ \u3000]+")
@@ -94,6 +102,7 @@ object SentenceJson {
                     put("korean", s.korean)
                     put("words", termsToJson(s.words))
                     put("grammar", termsToJson(s.grammar))
+                    if (s.bookmarked) put("bookmarked", true)
                 },
             )
         }
@@ -120,6 +129,7 @@ object SentenceJson {
             korean = text("korean"),
             words = terms("words"),
             grammar = terms("grammar"),
+            bookmarked = optBoolean("bookmarked"),
         )
     }
 

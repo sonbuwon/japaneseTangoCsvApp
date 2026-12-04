@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +42,7 @@ import com.example.csvtango.ui.theme.OkInk
 import com.example.csvtango.ui.theme.Paper
 import com.example.csvtango.ui.theme.Sheet
 
-/** 앱 첫 화면. [단어 암기]·[단어 시험]·[문장 암기] 중 하나를 고른다. */
+/** 앱 첫 화면. [단어 암기]·[문장 암기], 실선 아래 [단어 시험] 중 하나를 고른다. */
 @Composable
 fun HomeScreen(
     wordCount: Int,
@@ -112,6 +113,18 @@ fun HomeScreen(
             )
 
             ModeCard(
+                glyph = "📝",
+                title = "문장 암기",
+                detail = if (hasSentences) null else "문장 암기 화면의 [+ json]으로 문장 세트를 만듭니다",
+                onClick = onSentences,
+                badgeBackground = OkBg,
+                badgeTint = OkInk,
+            )
+
+            // 암기와 시험을 실선으로 나눈다.
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), thickness = 1.dp, color = Line)
+
+            ModeCard(
                 glyph = "✏️",
                 title = "단어 시험",
                 detail = if (hasWords) null else "먼저 암기 화면의 [+ csv]로 단어장을 추가해 주세요",
@@ -119,15 +132,6 @@ fun HomeScreen(
                 onClick = onQuiz,
                 badgeBackground = GoldSoft,
                 badgeTint = Gold,
-            )
-
-            ModeCard(
-                glyph = "📝",
-                title = "문장 암기",
-                detail = if (hasSentences) null else "문장 암기 화면의 [+ json]으로 문장 세트를 만듭니다",
-                onClick = onSentences,
-                badgeBackground = OkBg,
-                badgeTint = OkInk,
             )
         }
     }

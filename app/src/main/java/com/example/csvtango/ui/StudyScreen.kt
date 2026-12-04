@@ -46,6 +46,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -113,6 +114,7 @@ fun StudyScreen(
     onStartQuiz: (IntRange) -> Unit,
     onToggleBookmark: () -> Unit,
     onToggleBookmarkAt: (Int) -> Unit,
+    notice: SnackbarHostState,
 ) {
     val card = session.current.card
     var wordListOpen by remember { mutableStateOf(false) }
@@ -162,13 +164,20 @@ fun StudyScreen(
                 onSeek = onSeek,
             )
 
-            Flashcard(
-                card = card,
-                flipped = flipped,
-                onFlip = onFlip,
-                onSwipe = onMove,
-                modifier = Modifier.weight(1f).padding(top = 6.dp),
-            )
+            Box(Modifier.weight(1f).padding(top = 6.dp)) {
+                Flashcard(
+                    card = card,
+                    flipped = flipped,
+                    onFlip = onFlip,
+                    onSwipe = onMove,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                // 북마크 10개 단위 알림은 카드 윗부분 빈 공간에 띄운다.
+                BookmarkNoticeHost(
+                    hostState = notice,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 12.dp, vertical = 12.dp),
+                )
+            }
 
             ListenRow(card, speaker)
 
@@ -660,7 +669,7 @@ private fun Face(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun BookmarkButton(on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun BookmarkButton(on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),

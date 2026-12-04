@@ -84,6 +84,7 @@ fun SentenceStudyScreen(
     onMove: (Int) -> Unit,
     onSeek: (Int) -> Unit,
     onShuffle: () -> Unit,
+    onToggleBookmark: () -> Unit,
 ) {
     val context = LocalContext.current
     val sentence = session.current
@@ -129,6 +130,7 @@ fun SentenceStudyScreen(
                 Modifier.fillMaxWidth().padding(top = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                BookmarkButton(sentence.bookmarked, onToggleBookmark, Modifier.weight(1f))
                 ListenButton(
                     text = "🔊 문장 듣기",
                     active = speaker.speaking == SpeechTarget.SENTENCE,

@@ -14,6 +14,7 @@ import com.example.csvtango.data.QuizSession
 import com.example.csvtango.data.QuizStore
 import com.example.csvtango.data.SavedQuiz
 import com.example.csvtango.data.Sentence
+import com.example.csvtango.data.SentenceRef
 import com.example.csvtango.data.SentenceSession
 import com.example.csvtango.data.SentenceSet
 import com.example.csvtango.data.SentenceStore
@@ -59,6 +60,11 @@ enum class Screen {
 }
 
 const val BOOKMARK_TITLE = "★ 북마크"
+
+const val SENTENCE_BOOKMARK_TITLE = "★ 문장 북마크"
+
+/** 문장 북마크 모음의 id. 세트 id 와 겹치지 않는다. 마지막으로 보던 위치를 이 키로 기억한다. */
+const val SENTENCE_BOOKMARKS = "__sentence_bookmarks__"
 
 /** 시험 목록으로 북마크를 골랐을 때의 id. 주제 id 와 겹치지 않는다. */
 const val BOOKMARK_SOURCE = "__bookmarks__"
@@ -396,6 +402,60 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.SENTENCE_STUDY
     }
 
+    /** 모든 세트에서 북마크한 문장 수. */
+    val sentenceBookmarkCount: Int
+        get() = sentenceSets.sumOf { set -> set.sentences.count { it.bookmarked } }
+
+    /** 모든 세트에서 북마크한 문장만 모아 본다. 세트 목록 순서대로. */
+    fun openSentenceBookmarks() {
+        val refs = sentenceSets.flatMap { set ->
+            set.sentences.indices.filter { set.sentences[it].bookmarked }.map { SentenceRef(set.id, it) }
+        }
+        if (refs.isEmpty()) return
+        val sentences = refs.map { ref -> sentenceSets.first { it.id == ref.setId }.sentences[ref.index] }
+        editing = false
+        sentenceSession = SentenceSession(
+            setId = SENTENCE_BOOKMARKS,
+            title = SENTENCE_BOOKMARK_TITLE,
+            sentences = sentences,
+            refs = refs,
+            index = sentenceStore.loadPosition(SENTENCE_BOOKMARKS).coerceIn(0, sentences.lastIndex),
+        )
+        sentenceOpen = false
+        screen = Screen.SENTENCE_STUDY
+    }
+
+    /** 지금 보고 있는 문장의 북마크를 켜거나 끈다. 원본 세트에도 저장한다. */
+    fun toggleSentenceBookmark() {
+        val current = sentenceSession ?: return
+        val ref = current.currentRef
+        val on = !current.current.bookmarked
+        updateSentenceSets(
+            sentenceSets.map { set ->
+                if (set.id != ref.setId || ref.index !in set.sentences.indices) set
+                else set.copy(
+                    sentences = set.sentences.mapIndexed { i, s -> if (i == ref.index) s.copy(bookmarked = on) else s },
+                )
+            },
+        )
+        // 화면의 사본에도 반영한다. (풀이를 펼친 상태는 그대로 둔다)
+        sentenceSession = current.copy(
+            sentences = current.sentences.mapIndexed { i, s ->
+                if (i == current.originalIndex) s.copy(bookmarked = on) else s
+            },
+        )
+    }
+
+    /** 모든 문장의 북마크를 해제한다. */
+    fun clearSentenceBookmarks() {
+        updateSentenceSets(
+            sentenceSets.map { set ->
+                set.copy(sentences = set.sentences.map { if (it.bookmarked) it.copy(bookmarked = false) else it })
+            },
+        )
+        sentenceStore.clearPosition(SENTENCE_BOOKMARKS)
+    }
+
     fun toggleSentenceOpen() {
         sentenceOpen = !sentenceOpen
     }
@@ -442,7 +502,7 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
         topics.find { it.id == studyCard.topicId }?.cards?.getOrNull(studyCard.index)?.bookmarked ?: false
 
     /**
-     * 북마크가 늘어 전체 개수가 10개 단위에 닿았을 때 화면 아래에 잠깐 띄울 알림.
+     * 북마크가 늘어 전체 개수가 10개 단위에 닿았을 때 화면 위에 잠깐 띄울 알림.
      * 화면이 보여 준 뒤 [consumeBookmarkMilestone] 으로 지운다. 같은 개수에 다시 닿아도 새로 알린다.
      */
     var bookmarkMilestone by mutableStateOf<BookmarkMilestone?>(null)

@@ -69,9 +69,12 @@ import org.json.JSONException
 @Composable
 fun SentenceListScreen(
     sets: List<SentenceSet>,
+    bookmarkCount: Int,
     editing: Boolean,
     onBack: () -> Unit,
     onOpen: (SentenceSet) -> Unit,
+    onOpenBookmarks: () -> Unit,
+    onClearBookmarks: () -> Unit,
     onAddJson: () -> Unit,
     onToggleEdit: () -> Unit,
     onMove: (SentenceSet, Int) -> Unit,
@@ -80,6 +83,7 @@ fun SentenceListScreen(
 ) {
     var pendingRename by remember { mutableStateOf<SentenceSet?>(null) }
     var pendingDelete by remember { mutableStateOf<SentenceSet?>(null) }
+    var confirmClearBookmarks by remember { mutableStateOf(false) }
 
     // 편집 중에 세트를 꾹 눌러 끌면 순서를 바꾼다.
     val listState = rememberLazyListState()
@@ -123,6 +127,18 @@ fun SentenceListScreen(
                 }
             }
 
+            // [+ json]·[편집] 바로 아래, 세트 목록 위에 북마크 모음을 둔다.
+            if (sets.isNotEmpty() && !editing) {
+                item(key = "bookmarks") {
+                    BookmarkRow(
+                        count = bookmarkCount,
+                        onClick = onOpenBookmarks,
+                        onClearAll = { confirmClearBookmarks = true },
+                        unit = "문장",
+                    )
+                }
+            }
+
             if (sets.isEmpty()) {
                 item { EmptySentences() }
             }
@@ -155,6 +171,23 @@ fun SentenceListScreen(
             initial = set.name,
             onDismiss = { pendingRename = null },
             onConfirm = { name -> onRename(set, name); pendingRename = null },
+        )
+    }
+
+    if (confirmClearBookmarks) {
+        AlertDialog(
+            onDismissRequest = { confirmClearBookmarks = false },
+            title = { Text("북마크 전체 삭제") },
+            text = { Text("북마크한 문장 ${bookmarkCount}개를 모두 해제할까요? 문장 세트는 그대로 남습니다.") },
+            confirmButton = {
+                TextButton(onClick = { onClearBookmarks(); confirmClearBookmarks = false }) {
+                    Text("전체 삭제", color = Accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearBookmarks = false }) { Text("취소", color = Muted) }
+            },
+            containerColor = Sheet,
         )
     }
 

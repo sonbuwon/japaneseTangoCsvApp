@@ -1,10 +1,11 @@
 package com.example.csvtango.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,7 +30,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.csvtango.speech.JapaneseSpeaker
 import com.example.csvtango.speech.rememberJapaneseSpeaker
 import com.example.csvtango.ui.theme.Gold
-import com.example.csvtango.ui.theme.Ink
+import com.example.csvtango.ui.theme.GoldLine
 import com.example.csvtango.ui.theme.Muted
 import com.example.csvtango.ui.theme.Sheet
 import kotlinx.coroutines.flow.filterNotNull
@@ -53,7 +54,7 @@ fun TangoApp(vm: TangoViewModel = viewModel()) {
         }
     }
 
-    // 북마크가 10, 20, 30… 개가 되면 화면 아래에 잠깐 떠 있다가 사라지는 알림을 띄운다.
+    // 북마크가 10, 20, 30… 개가 되면 잠깐 떠 있다가 사라지는 알림을 띄운다.
     // 알림 상태를 LaunchedEffect 의 키로 쓰면 비우는 순간 효과가 취소되어 스낵바가 뜨지 않으므로,
     // 한 번만 시작하는 효과 안에서 snapshotFlow 로 상태를 지켜본다.
     val snackbar = remember { SnackbarHostState() }
@@ -73,7 +74,7 @@ fun TangoApp(vm: TangoViewModel = viewModel()) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Screens(vm = vm, speaker = speaker)
+        Screens(vm = vm, speaker = speaker, notice = snackbar)
 
         // 끝내지 못한 시험이 저장되어 있으면 앱을 켰을 때 이어 볼지 묻는다.
         vm.resumableQuiz?.let { saved ->
@@ -99,31 +100,42 @@ fun TangoApp(vm: TangoViewModel = viewModel()) {
             )
         }
 
-        SnackbarHost(
-            hostState = snackbar,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 16.dp, vertical = 24.dp),
-        ) { data ->
-            Snackbar(
-                containerColor = Ink,
-                contentColor = Sheet,
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                Text(
-                    text = data.visuals.message,
-                    color = Gold,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+        // 플래시 카드 화면에서는 카드 윗부분 빈 공간에 띄운다. (StudyScreen 이 직접 그린다)
+        // 그 밖의 화면에서는 화면 위쪽(상태 바 바로 아래)에 띄운다.
+        if (vm.screen != Screen.STUDY) {
+            BookmarkNoticeHost(
+                hostState = snackbar,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+    }
+}
+
+/** 북마크 10개 단위 알림. 어두운 카드 바탕에 노란 글자·테두리. */
+@Composable
+internal fun BookmarkNoticeHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
+    SnackbarHost(hostState = hostState, modifier = modifier) { data ->
+        Snackbar(
+            modifier = Modifier.border(1.dp, GoldLine, RoundedCornerShape(12.dp)),
+            containerColor = Sheet,
+            contentColor = Gold,
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Text(
+                text = data.visuals.message,
+                color = Gold,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
 
 @Composable
-private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker) {
+private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker, notice: SnackbarHostState) {
     when (vm.screen) {
         Screen.HOME -> HomeScreen(
             wordCount = vm.wordCount,
@@ -135,9 +147,12 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker) {
 
         Screen.SENTENCES -> SentenceListScreen(
             sets = vm.sentenceSets,
+            bookmarkCount = vm.sentenceBookmarkCount,
             editing = vm.editing,
             onBack = vm::back,
             onOpen = vm::openSentenceSet,
+            onOpenBookmarks = vm::openSentenceBookmarks,
+            onClearBookmarks = vm::clearSentenceBookmarks,
             onAddJson = vm::goSentenceUpload,
             onToggleEdit = { vm.editing = !vm.editing },
             onMove = vm::moveSentenceSet,
@@ -160,6 +175,7 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker) {
                 onMove = vm::moveSentence,
                 onSeek = vm::jumpToSentence,
                 onShuffle = vm::shuffleSentences,
+                onToggleBookmark = vm::toggleSentenceBookmark,
             )
         }
 
@@ -224,6 +240,7 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker) {
                 onStartQuiz = { speaker.stop(); vm.startStudyQuiz(it) },
                 onToggleBookmark = vm::toggleBookmark,
                 onToggleBookmarkAt = vm::toggleBookmarkAt,
+                notice = notice,
             )
         }
 

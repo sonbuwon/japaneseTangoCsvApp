@@ -103,4 +103,14 @@ class SentenceJsonTest {
         assertEquals(Sentence("三"), session.current)
         assertEquals(3, session.size)
     }
+
+    @Test
+    fun `북마크는 저장했다가 그대로 읽어 온다`() {
+        val sentences = listOf(
+            Sentence("山 に 行く。", bookmarked = true),
+            Sentence("海 を 見る。"),
+        )
+        val restored = SentenceJson.sentences(SentenceJson.toJson(sentences))
+        assertEquals(sentences, restored)
+    }
 }

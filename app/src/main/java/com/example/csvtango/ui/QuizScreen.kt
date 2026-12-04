@@ -116,15 +116,19 @@ fun QuizScreen(
     Column(Modifier.fillMaxSize().background(Paper)) {
         TopBar {
             BackButton(quit)
-            Text(
-                session.title,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    session.title,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                // 방금 맞힌 답도 바로 센다.
+                val correct = session.correctCount + if (session.pending?.correct == true) 1 else 0
+                Text("정답 수: $correct", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = OkInk)
+            }
             Text("${session.index + 1} / ${session.questions.size}", fontSize = 13.sp, color = Muted)
         }
 

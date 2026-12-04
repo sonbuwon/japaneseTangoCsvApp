@@ -821,9 +821,9 @@ private fun RecentTopicRow(topic: Topic, folderName: String?, onClick: () -> Uni
     }
 }
 
-/** 목록 맨 위에 놓이는 북마크 모아보기 항목 */
+/** 목록 맨 위에 놓이는 북마크 모아보기 항목. [unit] 은 무엇을 세는지(단어·문장). */
 @Composable
-private fun BookmarkRow(count: Int, onClick: () -> Unit, onClearAll: () -> Unit) {
+internal fun BookmarkRow(count: Int, onClick: () -> Unit, onClearAll: () -> Unit, unit: String = "단어") {
     val enabled = count > 0
 
     Surface(
@@ -846,7 +846,9 @@ private fun BookmarkRow(count: Int, onClick: () -> Unit, onClearAll: () -> Unit)
             Column(Modifier.weight(1f)) {
                 Text("북마크", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 Text(
-                    if (enabled) "단어 ${count}개" else "북마크한 단어가 없습니다",
+                    // 받침이 있으면 '이', 없으면 '가' (단어가 / 문장이)
+                    if (enabled) "$unit ${count}개"
+                    else "북마크한 $unit${if ((unit.last() - '가') % 28 != 0) "이" else "가"} 없습니다",
                     fontSize = 12.5.sp,
                     color = Muted,
                     modifier = Modifier.padding(top = 3.dp),
