@@ -469,7 +469,7 @@ private fun TopicItem(
 
 /** 이름 하나를 입력받는 대화상자. (폴더 만들기·이름 변경) */
 @Composable
-private fun NameDialog(
+internal fun NameDialog(
     title: String,
     initial: String,
     onDismiss: () -> Unit,
@@ -763,7 +763,7 @@ private fun FolderOption(glyph: String, label: String, selected: Boolean, onClic
 }
 
 @Composable
-private fun IconAction(
+internal fun IconAction(
     glyph: String,
     label: String,
     enabled: Boolean = true,

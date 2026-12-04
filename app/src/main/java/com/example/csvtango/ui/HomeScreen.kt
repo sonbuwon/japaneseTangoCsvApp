@@ -41,12 +41,14 @@ import com.example.csvtango.ui.theme.OkInk
 import com.example.csvtango.ui.theme.Paper
 import com.example.csvtango.ui.theme.Sheet
 
-/** 앱 첫 화면. [암기]와 [시험] 중 하나를 고른다. */
+/** 앱 첫 화면. [단어 암기]·[단어 시험]·[문장 암기] 중 하나를 고른다. */
 @Composable
 fun HomeScreen(
     wordCount: Int,
+    hasSentences: Boolean,
     onMemorize: () -> Unit,
     onQuiz: () -> Unit,
+    onSentences: () -> Unit,
 ) {
     val hasWords = wordCount > 0
 
@@ -117,6 +119,15 @@ fun HomeScreen(
                 onClick = onQuiz,
                 badgeBackground = GoldSoft,
                 badgeTint = Gold,
+            )
+
+            ModeCard(
+                glyph = "📝",
+                title = "문장 암기",
+                detail = if (hasSentences) null else "문장 암기 화면의 [+ json]으로 문장 세트를 만듭니다",
+                onClick = onSentences,
+                badgeBackground = OkBg,
+                badgeTint = OkInk,
             )
         }
     }

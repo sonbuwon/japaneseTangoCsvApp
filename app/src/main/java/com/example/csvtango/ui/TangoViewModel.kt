@@ -11,6 +11,12 @@ import com.example.csvtango.data.Folder
 import com.example.csvtango.data.QuizQuestion
 import com.example.csvtango.data.QuizResult
 import com.example.csvtango.data.QuizSession
+import com.example.csvtango.data.QuizStore
+import com.example.csvtango.data.SavedQuiz
+import com.example.csvtango.data.Sentence
+import com.example.csvtango.data.SentenceSession
+import com.example.csvtango.data.SentenceSet
+import com.example.csvtango.data.SentenceStore
 import com.example.csvtango.data.StudyCard
 import com.example.csvtango.data.StudySession
 import com.example.csvtango.data.Topic
@@ -43,6 +49,13 @@ enum class Screen {
     /** 종합 시험: 목록 여러 개와 문제 수를 고른다. 순서는 항상 무작위 */
     COMBINED_SETUP,
     QUIZ,
+
+    /** 문장 암기: 문장 세트 목록 */
+    SENTENCES,
+    SENTENCE_UPLOAD,
+
+    /** 문장 암기: 한 화면에 한 문장. 누르면 풀이(히라가나·뜻·단어·문법)가 펼쳐진다 */
+    SENTENCE_STUDY,
 }
 
 const val BOOKMARK_TITLE = "★ 북마크"
@@ -70,8 +83,23 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
     var openFolderId by mutableStateOf<String?>(null)
         private set
 
-    var session by mutableStateOf<StudySession?>(null)
-        private set
+    private var sessionState by mutableStateOf<StudySession?>(null)
+
+    /** 지금 학습 중인 목록을 가리키는 키(주제 id·북마크). 마지막으로 보던 카드를 이 키로 기억한다. */
+    private var studyKey: String? = null
+
+    /** 학습 중인 카드 묶음. 바뀔 때마다 보고 있는 카드를 기억해 두어, 다음에 열면 그 카드부터 보여 준다. */
+    var session: StudySession?
+        get() = sessionState
+        private set(value) {
+            val previous = sessionState?.current
+            sessionState = value
+            val key = studyKey ?: return
+            val card = value?.current ?: return
+            if (previous?.topicId != card.topicId || previous.index != card.index) {
+                store.savePosition(key, card.topicId, card.index)
+            }
+        }
 
     /** 카드가 뒤집혀 있는지. */
     var flipped by mutableStateOf(false)
@@ -94,6 +122,7 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
         quizFromStudy = false
         editing = false
         openFolderId = null
+        sentenceSession = null
         screen = Screen.HOME
     }
 
@@ -172,6 +201,9 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
             Screen.QUIZ_RANGE -> if (quizRangeStep > 0) goQuizRange(quizRangeStep - 1) else goQuizSetup()
             Screen.COMBINED_SETUP -> goQuizMenu()
             Screen.QUIZ -> leaveQuiz()
+            Screen.SENTENCES -> goHome()
+            Screen.SENTENCE_UPLOAD -> goSentences()
+            Screen.SENTENCE_STUDY -> goSentences()
         }
     }
 
@@ -199,6 +231,8 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteTopic(topic: Topic) {
         update(topics.filterNot { it.id == topic.id })
+        store.clearPosition(topic.id)
+        store.clearPosition("$BOOKMARK_SOURCE:${topic.id}")
     }
 
     /** 모든 주제의 북마크를 해제한다. */
@@ -294,6 +328,113 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
         store.saveFolders(next)
     }
 
+    /* ---------------- 문장 암기 ---------------- */
+
+    private val sentenceStore = SentenceStore(app)
+
+    var sentenceSets by mutableStateOf(sentenceStore.load())
+        private set
+
+    var sentenceSession by mutableStateOf<SentenceSession?>(null)
+        private set
+
+    /** 지금 문장의 풀이(히라가나·뜻·단어·문법)가 펼쳐져 있는지. */
+    var sentenceOpen by mutableStateOf(false)
+        private set
+
+    fun goSentences() {
+        sentenceSession = null
+        sentenceOpen = false
+        screen = Screen.SENTENCES
+    }
+
+    fun goSentenceUpload() {
+        editing = false
+        screen = Screen.SENTENCE_UPLOAD
+    }
+
+    fun addSentenceSet(name: String, sentences: List<Sentence>) {
+        if (sentences.isEmpty()) return
+        val set = SentenceSet(newId(), name.trim(), sentences, System.currentTimeMillis())
+        updateSentenceSets(listOf(set) + sentenceSets)
+    }
+
+    fun renameSentenceSet(set: SentenceSet, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        updateSentenceSets(sentenceSets.map { if (it.id == set.id) it.copy(name = trimmed) else it })
+    }
+
+    fun deleteSentenceSet(set: SentenceSet) {
+        updateSentenceSets(sentenceSets.filterNot { it.id == set.id })
+        sentenceStore.clearPosition(set.id)
+    }
+
+    /** 목록에서 한 칸 위(-1)나 아래(+1)로 옮긴다. */
+    fun moveSentenceSet(set: SentenceSet, delta: Int) {
+        val current = sentenceSets.find { it.id == set.id } ?: return
+        val next = sentenceSets.moveAmong(current, delta) { true }
+        if (next !== sentenceSets) updateSentenceSets(next)
+    }
+
+    private fun updateSentenceSets(next: List<SentenceSet>) {
+        sentenceSets = next
+        sentenceStore.save(next)
+    }
+
+    /** 세트를 연다. 마지막으로 보던 문장부터 이어서 보여 준다. */
+    fun openSentenceSet(set: SentenceSet) {
+        if (set.sentences.isEmpty()) return
+        editing = false
+        sentenceSession = SentenceSession(
+            setId = set.id,
+            title = set.name,
+            sentences = set.sentences,
+            index = sentenceStore.loadPosition(set.id).coerceIn(0, set.sentences.lastIndex),
+        )
+        sentenceOpen = false
+        screen = Screen.SENTENCE_STUDY
+    }
+
+    fun toggleSentenceOpen() {
+        sentenceOpen = !sentenceOpen
+    }
+
+    /** 처음/끝에서 반대쪽 문장으로 순환한다. */
+    fun moveSentence(step: Int) {
+        val current = sentenceSession ?: return
+        showSentence(current.copy(index = ((current.index + step) % current.size + current.size) % current.size))
+    }
+
+    /** 진행 막대를 끌어 특정 문장으로 바로 이동한다. */
+    fun jumpToSentence(index: Int) {
+        val current = sentenceSession ?: return
+        val next = index.coerceIn(0, current.size - 1)
+        if (next != current.index) showSentence(current.copy(index = next))
+    }
+
+    /**
+     * [섞기]를 켜고 끈다. 켤 때는 매번 새로 섞어 첫 문장부터,
+     * 끌 때는 원래 순서로 되돌려 보고 있던 문장의 원래 자리로 간다.
+     */
+    fun shuffleSentences() {
+        val current = sentenceSession ?: return
+        showSentence(
+            if (current.shuffled) {
+                current.copy(order = current.sentences.indices.toList(), index = current.originalIndex, shuffled = false)
+            } else {
+                current.copy(order = current.sentences.indices.shuffled(), index = 0, shuffled = true)
+            },
+        )
+    }
+
+    /** 문장을 바꿔 보여 주고(풀이는 접은 채로), 그 위치를 원래 순서 기준으로 기억해 둔다. */
+    private fun showSentence(next: SentenceSession) {
+        sentenceSession = next
+        sentenceOpen = false
+        sentenceStore.savePosition(next.setId, next.originalIndex)
+    }
+
     /* ---------------- 북마크 ---------------- */
 
     /** 원본 주제에서 이 카드가 지금 북마크되어 있는지. */
@@ -352,18 +493,23 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
             recentTopicId = topic.id
             store.saveRecentTopicId(topic.id)
         }
-        start(topic.title, topic.studyCards(), fromBookmarks = false)
+        start(topic.id, topic.title, topic.studyCards(), fromBookmarks = false)
     }
 
     /** 모든 주제에서 북마크한 단어만 모아 하나의 카드 묶음으로 만든다. */
     fun openBookmarks() {
-        start(BOOKMARK_TITLE, bookmarkedCards(), fromBookmarks = true)
+        start(BOOKMARK_SOURCE, BOOKMARK_TITLE, bookmarkedCards(), fromBookmarks = true)
     }
 
     /** 한 주제에서 북마크한 단어만 모아 학습한다. */
     fun openTopicBookmarks(topic: Topic) {
         val current = topics.find { it.id == topic.id } ?: return
-        start("★ ${current.title}", current.studyCards().filter { it.card.bookmarked }, fromBookmarks = true)
+        start(
+            "$BOOKMARK_SOURCE:${current.id}",
+            "★ ${current.title}",
+            current.studyCards().filter { it.card.bookmarked },
+            fromBookmarks = true,
+        )
     }
 
     /** 북마크한 단어가 있는 주제들과 그 개수. 암기 화면 순서대로. */
@@ -379,9 +525,14 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
             .filter { topicIds.isEmpty() || it.id in topicIds }
             .flatMap { topic -> topic.studyCards().filter { it.card.bookmarked } }
 
-    private fun start(title: String, cards: List<StudyCard>, fromBookmarks: Boolean) {
+    /** 카드 학습을 연다. [key] 목록에서 마지막으로 보던 카드가 아직 있으면 그 카드부터 보여 준다. */
+    private fun start(key: String, title: String, cards: List<StudyCard>, fromBookmarks: Boolean) {
         if (cards.isEmpty()) return
-        session = StudySession(title, cards)
+        val last = store.loadPosition(key)
+        val index = last?.let { (topicId, i) -> cards.indexOfFirst { it.topicId == topicId && it.index == i } } ?: -1
+        studyKey = null // 여는 동안에는 위치를 덮어쓰지 않는다.
+        session = StudySession(title, cards, index = index.coerceAtLeast(0))
+        studyKey = key
         flipped = false
         studyFromBookmarks = fromBookmarks
         screen = Screen.STUDY
@@ -509,8 +660,51 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
 
     /* ---------------- 시험 ---------------- */
 
-    var quiz by mutableStateOf<QuizSession?>(null)
+    private val quizStore = QuizStore(app)
+
+    private var quizState by mutableStateOf<QuizSession?>(null)
+
+    /**
+     * 진행 중인 시험. 바뀔 때마다 기기에 저장해 두어, 도중에 나가도 다음에 켰을 때 이어 볼 수 있다.
+     * 시험을 끝내거나 [leaveQuiz] 로 그만두면 저장을 지운다. 앱을 그냥 나갈 때는 저장이 남는다.
+     */
+    var quiz: QuizSession?
+        get() = quizState
+        private set(value) {
+            quizState = value
+            when {
+                value == null -> Unit
+                value.finished -> quizStore.clear()
+                else -> quizStore.save(SavedQuiz(value, quizCombined))
+            }
+        }
+
+    /** 앱을 켰을 때 이어 볼 수 있는, 끝내지 못한 시험. 있으면 [이어서 하시겠습니까?] 창을 띄운다. */
+    var resumableQuiz by mutableStateOf(quizStore.load())
         private set
+
+    /** 저장해 둔 시험을 그 자리부터 이어서 본다. */
+    fun resumeQuiz() {
+        val saved = resumableQuiz ?: return
+        resumableQuiz = null
+        session = null
+        quizCombined = saved.combined
+        // 학습 화면에서 시작한 시험이었어도 그 학습 화면은 남아 있지 않으므로 주제 시험처럼 다룬다.
+        quizFromStudy = false
+        quiz = saved.session
+        screen = Screen.QUIZ
+    }
+
+    /** 저장해 둔 시험을 버린다. */
+    fun discardSavedQuiz() {
+        resumableQuiz = null
+        quizStore.clear()
+    }
+
+    /** 창만 닫는다. 저장은 남아 있어 다음에 켰을 때 다시 묻는다. */
+    fun dismissResumePrompt() {
+        resumableQuiz = null
+    }
 
     /** 시험 볼 목록들. 주제 id 또는 [BOOKMARK_SOURCE]. 여러 개 고를 수 있고, 처음엔 아무것도 고르지 않는다. */
     var quizSources by mutableStateOf<Set<String>>(emptySet())
@@ -654,6 +848,8 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 시험을 그만두면 시험을 고른 화면으로 돌아간다. (일반: 범위 지정, 종합: 종합 시험 설정) */
     fun leaveQuiz() {
+        // 일부러 그만둔 시험은 다음에 켰을 때 이어 보자고 묻지 않는다.
+        quizStore.clear()
         when {
             quizFromStudy -> returnToStudy()
             quizCombined -> goCombinedSetup()

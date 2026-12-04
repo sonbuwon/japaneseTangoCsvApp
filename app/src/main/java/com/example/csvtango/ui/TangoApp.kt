@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -28,6 +30,7 @@ import com.example.csvtango.speech.JapaneseSpeaker
 import com.example.csvtango.speech.rememberJapaneseSpeaker
 import com.example.csvtango.ui.theme.Gold
 import com.example.csvtango.ui.theme.Ink
+import com.example.csvtango.ui.theme.Muted
 import com.example.csvtango.ui.theme.Sheet
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.withTimeoutOrNull
@@ -37,10 +40,12 @@ fun TangoApp(vm: TangoViewModel = viewModel()) {
     val speaker = rememberJapaneseSpeaker()
 
     // 다른 카드/문제로 넘어가면 읽던 소리를 멈춘다. (뒤집기만 할 때는 그대로 둔다)
-    LaunchedEffect(vm.screen, vm.session?.title, vm.session?.index, vm.quiz?.index) { speaker.stop() }
+    LaunchedEffect(vm.screen, vm.session?.title, vm.session?.index, vm.quiz?.index, vm.sentenceSession?.originalIndex) {
+        speaker.stop()
+    }
 
     BackHandler(enabled = vm.screen != Screen.HOME) {
-        if (vm.screen == Screen.MEMORIZE && vm.editing) {
+        if ((vm.screen == Screen.MEMORIZE || vm.screen == Screen.SENTENCES) && vm.editing) {
             vm.editing = false
         } else {
             speaker.stop()
@@ -70,6 +75,30 @@ fun TangoApp(vm: TangoViewModel = viewModel()) {
     Box(Modifier.fillMaxSize()) {
         Screens(vm = vm, speaker = speaker)
 
+        // 끝내지 못한 시험이 저장되어 있으면 앱을 켰을 때 이어 볼지 묻는다.
+        vm.resumableQuiz?.let { saved ->
+            val session = saved.session
+            AlertDialog(
+                onDismissRequest = vm::dismissResumePrompt,
+                title = { Text("이어서 하시겠습니까?") },
+                text = {
+                    Text(
+                        "끝내지 못한 시험이 있습니다.\n\n" +
+                            "${session.title}\n" +
+                            "${session.results.size + if (session.pending != null) 1 else 0} / ${session.questions.size} 문제 " +
+                            "(맞힘 ${session.correctCount + if (session.pending?.correct == true) 1 else 0})",
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = vm::resumeQuiz) { Text("이어하기", color = Gold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = vm::discardSavedQuiz) { Text("새로 시작", color = Muted) }
+                },
+                containerColor = Sheet,
+            )
+        }
+
         SnackbarHost(
             hostState = snackbar,
             modifier = Modifier
@@ -98,9 +127,41 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker) {
     when (vm.screen) {
         Screen.HOME -> HomeScreen(
             wordCount = vm.wordCount,
+            hasSentences = vm.sentenceSets.isNotEmpty(),
             onMemorize = vm::goMemorize,
             onQuiz = vm::goQuizMenu,
+            onSentences = vm::goSentences,
         )
+
+        Screen.SENTENCES -> SentenceListScreen(
+            sets = vm.sentenceSets,
+            editing = vm.editing,
+            onBack = vm::back,
+            onOpen = vm::openSentenceSet,
+            onAddJson = vm::goSentenceUpload,
+            onToggleEdit = { vm.editing = !vm.editing },
+            onMove = vm::moveSentenceSet,
+            onRename = vm::renameSentenceSet,
+            onDelete = vm::deleteSentenceSet,
+        )
+
+        Screen.SENTENCE_UPLOAD -> SentenceUploadScreen(
+            onBack = vm::goSentences,
+            onSave = vm::addSentenceSet,
+        )
+
+        Screen.SENTENCE_STUDY -> vm.sentenceSession?.let { session ->
+            SentenceStudyScreen(
+                session = session,
+                open = vm.sentenceOpen,
+                speaker = speaker,
+                onBack = { speaker.stop(); vm.back() },
+                onToggleOpen = vm::toggleSentenceOpen,
+                onMove = vm::moveSentence,
+                onSeek = vm::jumpToSentence,
+                onShuffle = vm::shuffleSentences,
+            )
+        }
 
         Screen.QUIZ_MENU -> QuizMenuScreen(
             topicCount = vm.topics.size,

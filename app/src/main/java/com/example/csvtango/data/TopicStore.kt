@@ -51,7 +51,25 @@ class TopicStore(context: Context) {
         prefs.edit { if (id == null) remove(KEY_RECENT_TOPIC) else putString(KEY_RECENT_TOPIC, id) }
     }
 
-    private fun Folder.toJson() = JSONObject().apply {
+    /**
+     * 암기 목록([key]: 주제 id·북마크 등)에서 마지막으로 보던 카드. 원본 주제 id 와 그 안의 순서로 가리킨다.
+     * 본 적이 없으면 null.
+     */
+    fun loadPosition(key: String): Pair<String, Int>? {
+        val raw = prefs.getString(KEY_POSITION + key, null) ?: return null
+        val index = raw.substringBefore('|').toIntOrNull() ?: return null
+        return raw.substringAfter('|', "") to index
+    }
+
+    fun savePosition(key: String, topicId: String, index: Int) {
+        prefs.edit { putString(KEY_POSITION + key, "$index|$topicId") }
+    }
+
+    fun clearPosition(key: String) {
+        prefs.edit { remove(KEY_POSITION + key) }
+    }
+
+    private fun Folder.toJson()= JSONObject().apply {
         put("id", id)
         put("name", name)
         put("createdAt", createdAt)
@@ -111,5 +129,6 @@ class TopicStore(context: Context) {
         const val KEY_TOPICS = "topics"
         const val KEY_FOLDERS = "folders"
         const val KEY_RECENT_TOPIC = "recentTopicId"
+        const val KEY_POSITION = "position:"
     }
 }

@@ -73,7 +73,7 @@ private val CSV_MIME_TYPES = arrayOf(
     "application/octet-stream",
 )
 
-private data class Status(val message: String, val ok: Boolean)
+internal data class Status(val message: String, val ok: Boolean)
 
 @Composable
 fun UploadScreen(
@@ -212,7 +212,7 @@ fun UploadScreen(
 }
 
 @Composable
-private fun FilePickerBox(fileName: String, onClick: () -> Unit) {
+internal fun FilePickerBox(fileName: String, placeholder: String = "CSV 파일 선택…", onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
@@ -227,7 +227,7 @@ private fun FilePickerBox(fileName: String, onClick: () -> Unit) {
         ) {
             Text("📄", fontSize = 16.sp)
             Text(
-                text = fileName.ifEmpty { "CSV 파일 선택…" },
+                text = fileName.ifEmpty { placeholder },
                 fontSize = 14.sp,
                 color = if (fileName.isEmpty()) Muted else Ink,
                 maxLines = 1,
@@ -289,7 +289,7 @@ private fun FolderPickerBox(folders: List<Folder>, selectedId: String?, onSelect
 }
 
 @Composable
-private fun StatusBox(status: Status) {
+internal fun StatusBox(status: Status) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -308,7 +308,7 @@ private fun Context.readCards(uri: Uri): List<Card> =
     }
 
 /** 문서 제공자가 알려 주는 파일 이름. 없으면 URI 의 마지막 조각을 쓴다. */
-private fun Context.displayName(uri: Uri): String {
+internal fun Context.displayName(uri: Uri): String {
     contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
         if (cursor.moveToFirst() && !cursor.isNull(0)) return cursor.getString(0)
     }

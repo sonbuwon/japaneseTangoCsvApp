@@ -158,7 +158,7 @@ fun StudyScreen(
             Progress(
                 position = session.index + 1,
                 total = session.cards.size,
-                bookmarks = session.cards.count { it.card.bookmarked },
+                trailing = "북마크 ${session.cards.count { it.card.bookmarked }}개",
                 onSeek = onSeek,
             )
 
@@ -354,8 +354,9 @@ private fun WordListPanel(session: StudySession, onToggleBookmark: (Int) -> Unit
     }
 }
 
+/** 현재 위치(`3 / 20`)와, 누르거나 끌어 원하는 위치로 건너뛰는 진행 막대. [trailing] 은 오른쪽 끝에 붙이는 보조 문구. */
 @Composable
-private fun Progress(position: Int, total: Int, bookmarks: Int, onSeek: (Int) -> Unit) {
+internal fun Progress(position: Int, total: Int, trailing: String?, onSeek: (Int) -> Unit) {
     var dragging by remember { mutableStateOf(false) }
     var barWidth by remember { mutableIntStateOf(0) }
 
@@ -377,7 +378,7 @@ private fun Progress(position: Int, total: Int, bookmarks: Int, onSeek: (Int) ->
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("$position / $total", fontSize = 13.sp, color = Muted)
-            Text("북마크 ${bookmarks}개", fontSize = 12.5.sp, color = StarOff)
+            if (trailing != null) Text(trailing, fontSize = 12.5.sp, color = StarOff)
         }
 
         // 막대 자체는 얇지만, 손가락으로 잡을 수 있게 여백까지 포함해 터치를 받는다.
@@ -584,7 +585,7 @@ private fun ListenRow(card: Card, speaker: JapaneseSpeaker) {
 
 /** 재생 중이면 강조하고, 비활성이면 흐리게 보여 준다. */
 @Composable
-private fun ListenButton(
+internal fun ListenButton(
     text: String,
     active: Boolean,
     modifier: Modifier = Modifier,
@@ -759,6 +760,6 @@ private fun wordSize(word: String) = when {
     else -> 24.sp
 }
 
-private fun Context.toastNoVoice() {
+internal fun Context.toastNoVoice() {
     Toast.makeText(this, "이 기기에서는 일본어 음성을 사용할 수 없습니다.", Toast.LENGTH_SHORT).show()
 }
