@@ -376,11 +376,11 @@ private fun ResultPanel(
     }
 }
 
-/** 예문(일본어·히라가나·한국어 뜻). 처음에는 접혀 있고 눌러서 펴고 접는다. */
+/** 예문(일본어·히라가나·한국어 뜻). 처음에는 펼쳐져 있고 눌러서 접고 편다. [문장 듣기]는 예문 상자 밖 아래에 둔다. */
 @Composable
 private fun ExampleSection(card: Card, speaker: JapaneseSpeaker, tint: Color) {
     val context = LocalContext.current
-    var expanded by remember(card) { mutableStateOf(false) }
+    var expanded by remember(card) { mutableStateOf(true) }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Surface(onClick = { expanded = !expanded }, color = Color.Transparent, shape = RoundedCornerShape(8.dp)) {
@@ -410,21 +410,22 @@ private fun ExampleSection(card: Card, speaker: JapaneseSpeaker, tint: Color) {
                     if (card.exKo.isNotEmpty()) {
                         Text(card.exKo, fontSize = 14.sp, lineHeight = 22.sp, color = Muted)
                     }
-                    if (card.exJp.isNotEmpty() || card.exKana.isNotEmpty()) {
-                        Box(Modifier.padding(top = 6.dp)) {
-                            Chip(
-                                text = "🔊 문장 듣기",
-                                active = speaker.speaking == SpeechTarget.SENTENCE,
-                                onClick = {
-                                    if (!speaker.japaneseAvailable) {
-                                        Toast.makeText(context, "이 기기에서는 일본어 음성을 사용할 수 없습니다.", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        speaker.speak(card.exKana.ifEmpty { card.exJp }, SpeechTarget.SENTENCE, 0.85f)
-                                    }
-                                },
-                            )
-                        }
-                    }
+                }
+            }
+
+            if (card.exJp.isNotEmpty() || card.exKana.isNotEmpty()) {
+                Box(Modifier.padding(top = 2.dp)) {
+                    Chip(
+                        text = "🔊 문장 듣기",
+                        active = speaker.speaking == SpeechTarget.SENTENCE,
+                        onClick = {
+                            if (!speaker.japaneseAvailable) {
+                                Toast.makeText(context, "이 기기에서는 일본어 음성을 사용할 수 없습니다.", Toast.LENGTH_SHORT).show()
+                            } else {
+                                speaker.speak(card.exKana.ifEmpty { card.exJp }, SpeechTarget.SENTENCE, 0.85f)
+                            }
+                        },
+                    )
                 }
             }
         }
