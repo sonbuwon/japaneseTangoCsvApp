@@ -137,12 +137,11 @@ fun HomeScreen(
     }
 }
 
-/** 시험 종류 선택. [주제 시험]·[종합 시험] 순으로 보여 준다. */
+/** 시험 종류 선택. */
 @Composable
 fun QuizMenuScreen(
     topicCount: Int,
     onTopicQuiz: () -> Unit,
-    onCombinedQuiz: () -> Unit,
     onBack: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(Paper)) {
@@ -166,15 +165,6 @@ fun QuizMenuScreen(
                 onClick = onTopicQuiz,
                 badgeBackground = GoldSoft,
                 badgeTint = Gold,
-            )
-
-            ModeCard(
-                glyph = "🎯",
-                title = "종합 시험",
-                detail = "여러 목록에서 무작위로 출제",
-                onClick = onCombinedQuiz,
-                badgeBackground = OkBg,
-                badgeTint = OkInk,
             )
         }
     }

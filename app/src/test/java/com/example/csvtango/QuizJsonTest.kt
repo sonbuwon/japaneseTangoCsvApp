@@ -28,9 +28,9 @@ class QuizJsonTest {
             pending = QuizResult(questions[1], "こひ", false),
         )
 
-        val restored = QuizJson.read(QuizJson.write(SavedQuiz(session, combined = true)))
+        val restored = QuizJson.read(QuizJson.write(SavedQuiz(session)))
 
-        assertEquals(SavedQuiz(session, combined = true), restored)
+        assertEquals(SavedQuiz(session), restored)
         assertEquals(1, restored!!.session.index)
     }
 
@@ -41,7 +41,7 @@ class QuizJsonTest {
             questions = questions.take(1),
             results = listOf(QuizResult(questions[0], "がっこう", true)),
         )
-        assertNull(QuizJson.read(QuizJson.write(SavedQuiz(session, combined = false))))
+        assertNull(QuizJson.read(QuizJson.write(SavedQuiz(session))))
     }
 
     @Test

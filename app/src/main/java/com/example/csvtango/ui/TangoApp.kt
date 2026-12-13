@@ -182,7 +182,6 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker, notice: Snackb
         Screen.QUIZ_MENU -> QuizMenuScreen(
             topicCount = vm.topics.size,
             onTopicQuiz = vm::startQuizSetup,
-            onCombinedQuiz = vm::goCombinedSetup,
             onBack = vm::goHome,
         )
 
@@ -280,19 +279,6 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker, notice: Snackb
                 )
             }
         }
-
-        Screen.COMBINED_SETUP -> CombinedQuizScreen(
-            topicGroups = vm.topicGroups,
-            bookmarkCount = vm.bookmarkCount,
-            selected = vm.combinedSources,
-            countText = vm.combinedCountText,
-            available = vm.combinedAvailable,
-            questionCount = vm.combinedQuestionCount,
-            onToggle = vm::toggleCombinedSource,
-            onCountChange = vm::changeCombinedCount,
-            onBack = vm::goQuizMenu,
-            onStart = vm::startCombinedQuiz,
-        )
 
         Screen.QUIZ -> vm.quiz?.let { quiz ->
             QuizScreen(

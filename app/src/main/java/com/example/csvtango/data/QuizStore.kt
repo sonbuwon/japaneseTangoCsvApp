@@ -31,10 +31,9 @@ class QuizStore(context: Context) {
     }
 }
 
-/** 저장해 둔 시험과, 그것이 종합 시험인지. (그만둘 때 돌아갈 화면을 정한다) */
+/** 저장해 둔 시험. */
 data class SavedQuiz(
     val session: QuizSession,
-    val combined: Boolean,
 )
 
 /** [SavedQuiz] 를 JSON 문자열로 바꾸고 되돌린다. */
@@ -45,7 +44,6 @@ object QuizJson {
         // 결과·채점 대기 중인 답은 문제 번호로만 가리켜 카드를 두 번 적지 않는다.
         return JSONObject().apply {
             put("title", session.title)
-            put("combined", saved.combined)
             put("questions", JSONArray().apply { session.questions.forEach { put(it.card.toJson()) } })
             put(
                 "results",
@@ -67,7 +65,7 @@ object QuizJson {
         val pending = json.optJSONObject("pending")?.toResult(questions)
         val session = QuizSession(json.optString("title"), questions, results, pending)
         if (questions.isEmpty() || session.finished) null
-        else SavedQuiz(session, json.optBoolean("combined"))
+        else SavedQuiz(session)
     } catch (e: JSONException) {
         null
     } catch (e: IndexOutOfBoundsException) {

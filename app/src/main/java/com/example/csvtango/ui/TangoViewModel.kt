@@ -38,7 +38,7 @@ enum class Screen {
     UPLOAD,
     STUDY,
 
-    /** 시험: [주제 시험]·[종합 시험] 선택 */
+    /** 시험: [주제 시험] 선택 */
     QUIZ_MENU,
 
     /** 주제 시험: 목록(주제·북마크) 하나 이상과 옵션 선택. 폴더는 접고 펼 수 있다 */
@@ -47,8 +47,6 @@ enum class Screen {
     /** 시험: 고른 목록을 하나씩 차례로 보여 주며 목록마다 출제 범위를 정한다 */
     QUIZ_RANGE,
 
-    /** 종합 시험: 목록 여러 개와 문제 수를 고른다. 순서는 항상 무작위 */
-    COMBINED_SETUP,
     QUIZ,
 
     /** 문장 암기: 문장 세트 목록 */
@@ -205,7 +203,6 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
             Screen.QUIZ_MENU -> goHome()
             Screen.QUIZ_SETUP -> goQuizMenu()
             Screen.QUIZ_RANGE -> if (quizRangeStep > 0) goQuizRange(quizRangeStep - 1) else goQuizSetup()
-            Screen.COMBINED_SETUP -> goQuizMenu()
             Screen.QUIZ -> leaveQuiz()
             Screen.SENTENCES -> goHome()
             Screen.SENTENCE_UPLOAD -> goSentences()
@@ -678,7 +675,6 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
         if (questions.isEmpty()) return
         val whole = range.first == 0 && range.last == current.cards.lastIndex
         val title = if (whole) current.title else "${current.title} (${range.first + 1}~${range.last + 1})"
-        quizCombined = false
         quizFromStudy = true
         launchQuiz(title, questions)
     }
@@ -735,7 +731,7 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
             when {
                 value == null -> Unit
                 value.finished -> quizStore.clear()
-                else -> quizStore.save(SavedQuiz(value, quizCombined))
+                else -> quizStore.save(SavedQuiz(value))
             }
         }
 
@@ -748,7 +744,6 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
         val saved = resumableQuiz ?: return
         resumableQuiz = null
         session = null
-        quizCombined = saved.combined
         // 학습 화면에서 시작한 시험이었어도 그 학습 화면은 남아 있지 않으므로 주제 시험처럼 다룬다.
         quizFromStudy = false
         quiz = saved.session
@@ -895,24 +890,21 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
             if (whole) quizSourceTitle(source)
             else "${quizSourceTitle(source)} (${range.first + 1}~${range.last + 1})"
         }
-        quizCombined = false
         quizFromStudy = false
         launchQuiz(title, questions)
     }
 
-    /** 종합 시험은 순서를 무조건 섞는다. 다시 시험·틀린 단어 다시 시험도 마찬가지. */
     private fun launchQuiz(title: String, questions: List<QuizQuestion>) {
-        quiz = QuizSession(title, if (quizCombined || quizShuffle) questions.shuffled() else questions)
+        quiz = QuizSession(title, if (quizShuffle) questions.shuffled() else questions)
         screen = Screen.QUIZ
     }
 
-    /** 시험을 그만두면 시험을 고른 화면으로 돌아간다. (일반: 범위 지정, 종합: 종합 시험 설정) */
+    /** 시험을 그만두면 시험을 고른 화면(범위 지정)으로 돌아간다. */
     fun leaveQuiz() {
         // 일부러 그만둔 시험은 다음에 켰을 때 이어 보자고 묻지 않는다.
         quizStore.clear()
         when {
             quizFromStudy -> returnToStudy()
-            quizCombined -> goCombinedSetup()
             else -> goQuizRange(quizRangeStep)
         }
     }
@@ -921,65 +913,8 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
     fun goQuizOriginSetup() {
         when {
             quizFromStudy -> returnToStudy()
-            quizCombined -> goCombinedSetup()
             else -> goQuizSetup()
         }
-    }
-
-    /* ---------------- 종합 시험 ---------------- */
-
-    /** 지금 시험이 종합 시험인지. */
-    private var quizCombined = false
-
-    /** 종합 시험에 넣을 목록들. 주제 id 또는 [BOOKMARK_SOURCE]. 여러 개 고른다. */
-    var combinedSources by mutableStateOf<Set<String>>(emptySet())
-        private set
-
-    /** 입력란에 적힌 문제 수(숫자만). */
-    var combinedCountText by mutableStateOf("20")
-        private set
-
-    fun goCombinedSetup() {
-        quiz = null
-        // 지워진 주제, 비어 버린 북마크는 선택에서 뺀다.
-        val ids = topics.map { it.id }.toSet() + (if (bookmarkCount > 0) setOf(BOOKMARK_SOURCE) else emptySet())
-        combinedSources = combinedSources intersect ids
-        screen = Screen.COMBINED_SETUP
-    }
-
-    fun toggleCombinedSource(source: String) {
-        if (source == BOOKMARK_SOURCE && bookmarkCount == 0) return
-        combinedSources = if (source in combinedSources) combinedSources - source else combinedSources + source
-    }
-
-    fun changeCombinedCount(text: String) {
-        combinedCountText = text.filter(Char::isDigit).take(4)
-    }
-
-    /** 고른 목록들의 단어를 모은 것. 여러 주제에 겹치는 단어는 하나만, 정답을 아는 카드만. */
-    private fun combinedPool(): List<QuizQuestion> {
-        val fromTopics = orderedTopics.filter { it.id in combinedSources }.flatMap { it.studyCards() }
-        val fromBookmarks = if (BOOKMARK_SOURCE in combinedSources) bookmarkedCards() else emptyList()
-        return (fromTopics + fromBookmarks)
-            .map(::QuizQuestion)
-            .filter { it.answerable }
-            .distinctBy { it.wordKey }
-    }
-
-    /** 고른 목록들에서 낼 수 있는 최대 문제 수. */
-    val combinedAvailable: Int
-        get() = combinedPool().size
-
-    /** 실제로 낼 문제 수. 입력한 수가 낼 수 있는 수보다 많으면 낼 수 있는 만큼만. */
-    val combinedQuestionCount: Int
-        get() = minOf(combinedCountText.toIntOrNull() ?: 0, combinedAvailable)
-
-    fun startCombinedQuiz() {
-        val count = combinedQuestionCount
-        if (count <= 0) return
-        quizCombined = true
-        quizFromStudy = false
-        launchQuiz("종합 시험", combinedPool().shuffled().take(count))
     }
 
     /** 답을 채점한다. 틀리면 그 단어를 북마크하고, 맞히면 북마크를 해제한다. */
