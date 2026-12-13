@@ -143,6 +143,20 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker, notice: Snackb
             onMemorize = vm::goMemorize,
             onQuiz = vm::goQuizMenu,
             onSentences = vm::goSentences,
+            onSingleWords = vm::goSingleWords,
+        )
+
+        Screen.SINGLE_WORDS -> SingleWordListScreen(
+            words = vm.singleWords,
+            onBack = vm::back,
+            onAdd = vm::goSingleWordAdd,
+            onStudy = vm::openSingleWords,
+            onDelete = vm::deleteSingleWord,
+        )
+
+        Screen.SINGLE_WORD_ADD -> SingleWordAddScreen(
+            onBack = vm::goSingleWords,
+            onSave = vm::addSingleWord,
         )
 
         Screen.SENTENCES -> SentenceListScreen(
@@ -189,7 +203,7 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker, notice: Snackb
             folders = vm.folders,
             openFolder = vm.openFolder,
             topicsIn = vm::topicsIn,
-            hasTopics = vm.topics.isNotEmpty(),
+            hasTopics = vm.hasMemorizeTopics,
             bookmarkCount = vm.bookmarkCount,
             recentTopic = vm.recentTopic,
             onBack = vm::back,

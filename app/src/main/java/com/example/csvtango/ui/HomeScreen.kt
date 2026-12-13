@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,6 +51,7 @@ fun HomeScreen(
     onMemorize: () -> Unit,
     onQuiz: () -> Unit,
     onSentences: () -> Unit,
+    onSingleWords: () -> Unit,
 ) {
     val hasWords = wordCount > 0
 
@@ -110,6 +112,7 @@ fun HomeScreen(
                 title = "단어 암기",
                 detail = if (hasWords) null else "암기 화면의 [+ csv]로 단어장을 만듭니다",
                 onClick = onMemorize,
+                compact = true,
             )
 
             ModeCard(
@@ -117,11 +120,22 @@ fun HomeScreen(
                 title = "문장 암기",
                 detail = if (hasSentences) null else "문장 암기 화면의 [+ json]으로 문장 세트를 만듭니다",
                 onClick = onSentences,
+                compact = true,
                 badgeBackground = OkBg,
                 badgeTint = OkInk,
             )
 
-            // 암기와 시험을 실선으로 나눈다.
+            // 문장 암기 아래, 단어 시험 위를 실선으로 나누고 그 사이에 개별 단어 암기를 둔다.
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), thickness = 1.dp, color = Line)
+
+            ModeCard(
+                glyph = "🃏",
+                title = "개별 단어 암기",
+                detail = null,
+                onClick = onSingleWords,
+                compact = true,
+            )
+
             HorizontalDivider(Modifier.padding(vertical = 8.dp), thickness = 1.dp, color = Line)
 
             ModeCard(
@@ -130,6 +144,7 @@ fun HomeScreen(
                 detail = if (hasWords) null else "먼저 암기 화면의 [+ csv]로 단어장을 추가해 주세요",
                 enabled = hasWords,
                 onClick = onQuiz,
+                compact = true,
                 badgeBackground = GoldSoft,
                 badgeTint = Gold,
             )
@@ -170,6 +185,7 @@ fun QuizMenuScreen(
     }
 }
 
+/** [compact] 이면 홈 화면용으로 높이를 2/3(98dp → 65dp)로 줄인다. 안내 문구가 두 줄이 되면 그만큼만 늘어난다. */
 @Composable
 private fun ModeCard(
     glyph: String,
@@ -179,6 +195,7 @@ private fun ModeCard(
     enabled: Boolean = true,
     badgeBackground: Color = AccentSoft,
     badgeTint: Color = Accent,
+    compact: Boolean = false,
 ) {
     Surface(
         onClick = onClick,
@@ -191,18 +208,24 @@ private fun ModeCard(
         Row(
             Modifier
                 .alpha(if (enabled) 1f else 0.55f)
-                .padding(horizontal = 20.dp, vertical = 22.dp),
+                .then(
+                    if (compact) Modifier.heightIn(min = 65.dp).padding(horizontal = 20.dp, vertical = 6.dp)
+                    else Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Box(
-                Modifier.size(54.dp).clip(RoundedCornerShape(14.dp)).background(badgeBackground),
+                Modifier
+                    .size(if (compact) 42.dp else 54.dp)
+                    .clip(RoundedCornerShape(if (compact) 12.dp else 14.dp))
+                    .background(badgeBackground),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(glyph, fontSize = 26.sp, color = badgeTint)
+                Text(glyph, fontSize = if (compact) 21.sp else 26.sp, color = badgeTint)
             }
 
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 3.dp)) {
                 Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
                 if (detail != null) Text(detail, fontSize = 12.5.sp, color = Muted)
             }
