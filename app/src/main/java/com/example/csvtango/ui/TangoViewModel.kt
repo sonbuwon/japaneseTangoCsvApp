@@ -58,6 +58,9 @@ enum class Screen {
     /** 개별 단어 추가: 열어 둔 주제에 일본어·히라가나·한국어 뜻을 적어 넣는다 */
     SINGLE_WORD_ADD,
 
+    /** 단어 수정: 개별 단어 추가 화면과 같고, 고칠 단어의 내용이 채워져 있다. CSV 단어는 예문 칸도 나온다 */
+    WORD_EDIT,
+
     /** 문장 암기: 문장 세트 목록 */
     SENTENCES,
     SENTENCE_UPLOAD,
@@ -229,6 +232,7 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
             Screen.SINGLE_WORDS -> goHome()
             Screen.SINGLE_WORD_TOPIC -> goSingleWords()
             Screen.SINGLE_WORD_ADD -> goSingleWordTopic()
+            Screen.WORD_EDIT -> leaveWordEdit()
             Screen.SENTENCES -> goHome()
             Screen.SENTENCE_UPLOAD -> goSentences()
             Screen.SENTENCE_STUDY -> goSentences()
@@ -425,16 +429,96 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 열어 둔 주제에 개별 단어를 하나 추가한다. 히라가나와 한국어 뜻은 꼭 있어야 하고(시험 채점에 쓴다),
-     * 일본어가 비어 있으면 히라가나를 그대로 쓴다. 추가했으면 true.
+     * 입력한 단어를 다듬는다. 히라가나와 한국어 뜻은 꼭 있어야 하고(시험 채점에 쓴다),
+     * 일본어가 비어 있으면 히라가나를 그대로 쓴다. 쓸 수 없으면 null.
      */
-    fun addSingleWord(jp: String, kana: String, ko: String): Boolean {
-        val topic = openSingleWordTopic ?: return false
+    private fun Card.normalized(): Card? {
         val reading = kana.trim()
         val meaning = ko.trim()
-        if (reading.isEmpty() || meaning.isEmpty()) return false
-        val card = Card(jp = jp.trim().ifEmpty { reading }, kana = reading, ko = meaning)
+        if (reading.isEmpty() || meaning.isEmpty()) return null
+        return copy(
+            jp = jp.trim().ifEmpty { reading },
+            kana = reading,
+            ko = meaning,
+            exJp = exJp.trim(),
+            exKana = exKana.trim(),
+            exKo = exKo.trim(),
+        )
+    }
+
+    /** 열어 둔 주제에 개별 단어를 하나 추가한다. 추가했으면 true. */
+    fun addSingleWord(input: Card): Boolean {
+        val topic = openSingleWordTopic ?: return false
+        val card = input.copy(bookmarked = false).normalized() ?: return false
         update(topics.map { if (it.id == topic.id) it.copy(cards = it.cards + card) else it })
+        return true
+    }
+
+    /** 수정 중인 단어의 자리(주제 id, 순서). CSV 주제와 개별 단어 주제 모두. */
+    private var editingWord by mutableStateOf<Pair<String, Int>?>(null)
+
+    /** 수정을 플래시 카드에서 시작했는지. 끝나면 그 카드로 돌아간다. */
+    private var editFromStudy = false
+
+    /** 수정 중인 단어가 든 주제. 사라졌으면 null. */
+    val editingTopic: Topic?
+        get() = editingWord?.let { (topicId, _) -> topics.find { it.id == topicId } }
+
+    /** 수정 중인 단어. 사라졌으면 null. */
+    val editingCard: Card?
+        get() = editingWord?.let { (_, index) -> editingTopic?.cards?.getOrNull(index) }
+
+    /** 열어 둔 개별 단어 주제의 단어 목록에서 [index] 번째 단어를 고친다. */
+    fun goSingleWordEdit(index: Int) {
+        val topic = openSingleWordTopic ?: return
+        if (index !in topic.cards.indices) return
+        editingWord = topic.id to index
+        editFromStudy = false
+        screen = Screen.WORD_EDIT
+    }
+
+    /** 플래시 카드에서 지금 보고 있는 단어를 고친다. CSV 단어든 개별 단어든 원래 주제의 카드를 고친다. */
+    fun editCurrentCard() {
+        val current = session?.current ?: return
+        val topic = topics.find { it.id == current.topicId } ?: return
+        if (current.index !in topic.cards.indices) return
+        editingWord = topic.id to current.index
+        editFromStudy = true
+        screen = Screen.WORD_EDIT
+    }
+
+    /** 수정 화면을 떠난다. 플래시 카드에서 왔으면 그 카드로, 아니면 개별 단어 목록으로. */
+    fun leaveWordEdit() {
+        editingWord = null
+        if (editFromStudy && session != null) {
+            flipped = false
+            screen = Screen.STUDY
+        } else {
+            goSingleWordTopic()
+        }
+    }
+
+    /**
+     * 수정 중인 단어의 내용을 [input] 으로 바꾼다. 규칙은 추가와 같고, 북마크는 그대로 둔다.
+     * 학습 중인 카드 묶음에도 바로 반영한다. 바꿨으면 true.
+     */
+    fun updateCard(input: Card): Boolean {
+        val (topicId, index) = editingWord ?: return false
+        val old = editingCard ?: return false
+        val card = input.copy(bookmarked = old.bookmarked).normalized() ?: return false
+        update(
+            topics.map { t ->
+                if (t.id != topicId) t
+                else t.copy(cards = t.cards.mapIndexed { i, c -> if (i == index) card else c })
+            },
+        )
+        session?.let { current ->
+            fun List<StudyCard>.refreshed() = map { sc ->
+                if (sc.topicId == topicId && sc.index == index) sc.copy(card = card.copy(bookmarked = sc.card.bookmarked))
+                else sc
+            }
+            session = current.copy(cards = current.cards.refreshed(), original = current.original?.refreshed())
+        }
         return true
     }
 

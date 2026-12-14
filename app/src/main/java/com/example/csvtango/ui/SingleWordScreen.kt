@@ -251,6 +251,7 @@ fun SingleWordListScreen(
     onBack: () -> Unit,
     onAdd: () -> Unit,
     onStudy: (Int?) -> Unit,
+    onEdit: (Int) -> Unit,
     onDelete: (Int) -> Unit,
 ) {
     var pendingDelete by remember { mutableStateOf<Int?>(null) }
@@ -313,6 +314,7 @@ fun SingleWordListScreen(
                 SingleWordItem(
                     card = card,
                     onClick = { onStudy(index) },
+                    onEdit = { onEdit(index) },
                     onDelete = { pendingDelete = index },
                 )
             }
@@ -343,7 +345,7 @@ fun SingleWordListScreen(
 }
 
 @Composable
-private fun SingleWordItem(card: Card, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun SingleWordItem(card: Card, onClick: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
@@ -380,6 +382,7 @@ private fun SingleWordItem(card: Card, onClick: () -> Unit, onDelete: () -> Unit
                     modifier = Modifier.padding(top = 3.dp),
                 )
             }
+            IconAction("✎", "단어 수정", onClick = onEdit)
             IconAction("✕", "단어 삭제", onClick = onDelete)
         }
     }
@@ -407,20 +410,29 @@ private fun EmptyHint(message: String, hint: String) {
     }
 }
 
-/** 개별 단어 추가: 일본어 단어 / 히라가나 / 한국어 뜻. 히라가나와 뜻은 꼭 적어야 한다. [topicTitle] 주제에 넣는다. */
+/**
+ * 개별 단어 추가: 일본어 단어 / 히라가나 / 한국어 뜻. 히라가나와 뜻은 꼭 적어야 한다. [topicTitle] 주제에 넣는다.
+ * [initial] 을 주면 그 단어의 내용을 채운 수정 화면이 되고, 저장 버튼은 [수정]이 된다.
+ * [withExample] 이면(CSV 단어) 일본어 문장 / 히라가나 문장 / 문장 한국어 뜻 칸도 보여 준다.
+ */
 @Composable
 fun SingleWordAddScreen(
     topicTitle: String,
     onBack: () -> Unit,
-    onSave: (jp: String, kana: String, ko: String) -> Boolean,
+    onSave: (Card) -> Boolean,
+    initial: Card? = null,
+    withExample: Boolean = false,
 ) {
-    var jp by remember { mutableStateOf("") }
-    var kana by remember { mutableStateOf("") }
-    var ko by remember { mutableStateOf("") }
+    var jp by remember { mutableStateOf(initial?.jp.orEmpty()) }
+    var kana by remember { mutableStateOf(initial?.kana.orEmpty()) }
+    var ko by remember { mutableStateOf(initial?.ko.orEmpty()) }
+    var exJp by remember { mutableStateOf(initial?.exJp.orEmpty()) }
+    var exKana by remember { mutableStateOf(initial?.exKana.orEmpty()) }
+    var exKo by remember { mutableStateOf(initial?.exKo.orEmpty()) }
     var status by remember { mutableStateOf<Status?>(null) }
 
     val save: () -> Unit = {
-        if (onSave(jp, kana, ko)) {
+        if (onSave(Card(jp = jp, kana = kana, ko = ko, exJp = exJp, exKana = exKana, exKo = exKo))) {
             onBack()
         } else {
             status = Status("히라가나 단어와 한국어 뜻을 입력해 주세요.", ok = false)
@@ -435,7 +447,7 @@ fun SingleWordAddScreen(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("단어 추가", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                Text(if (initial == null) "단어 추가" else "단어 수정", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 Text(
                     topicTitle,
                     fontSize = 12.sp,
@@ -466,7 +478,20 @@ fun SingleWordAddScreen(
                 ) {
                     WordField("일본어 단어", jp, "예: 学校", ImeAction.Next) { jp = it; status = null }
                     WordField("히라가나 단어", kana, "예: がっこう", ImeAction.Next) { kana = it; status = null }
-                    WordField("단어 한국어 뜻", ko, "예: 학교", ImeAction.Done) { ko = it; status = null }
+                    WordField("단어 한국어 뜻", ko, "예: 학교", if (withExample) ImeAction.Next else ImeAction.Done) {
+                        ko = it; status = null
+                    }
+                    if (withExample) {
+                        WordField("일본어 문장", exJp, "예: 学校に行きます。", ImeAction.Next, singleLine = false) {
+                            exJp = it; status = null
+                        }
+                        WordField("히라가나 문장", exKana, "예: がっこうにいきます。", ImeAction.Next, singleLine = false) {
+                            exKana = it; status = null
+                        }
+                        WordField("문장 한국어 뜻", exKo, "예: 학교에 갑니다.", ImeAction.Done, singleLine = false) {
+                            exKo = it; status = null
+                        }
+                    }
 
                     status?.let { StatusBox(it) }
 
@@ -475,7 +500,7 @@ fun SingleWordAddScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                     ) {
                         GhostButton("취소", onBack)
-                        PrimaryButton("저장", save)
+                        PrimaryButton(if (initial == null) "저장" else "수정", save)
                     }
                 }
             }
@@ -489,6 +514,7 @@ private fun WordField(
     value: String,
     placeholder: String,
     imeAction: ImeAction,
+    singleLine: Boolean = true,
     onChange: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -497,7 +523,8 @@ private fun WordField(
             value = value,
             onValueChange = onChange,
             placeholder = { Text(placeholder, color = Muted) },
-            singleLine = true,
+            singleLine = singleLine,
+            maxLines = if (singleLine) 1 else 4,
             shape = RoundedCornerShape(10.dp),
             keyboardOptions = KeyboardOptions(imeAction = imeAction),
             colors = fieldColors(),

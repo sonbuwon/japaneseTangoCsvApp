@@ -62,6 +62,8 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -115,6 +117,8 @@ fun StudyScreen(
     onToggleBookmark: () -> Unit,
     onToggleBookmarkAt: (Int) -> Unit,
     notice: SnackbarHostState,
+    /** 지금 카드를 고치는 편집 버튼(카드 앞면 오른쪽 위). null 이면 버튼을 보이지 않는다. */
+    onEdit: (() -> Unit)? = null,
 ) {
     val card = session.current.card
     var wordListOpen by remember { mutableStateOf(false) }
@@ -170,6 +174,7 @@ fun StudyScreen(
                     flipped = flipped,
                     onFlip = onFlip,
                     onSwipe = onMove,
+                    onEdit = onEdit,
                     modifier = Modifier.fillMaxSize(),
                 )
                 // 북마크 10개 단위 알림은 카드 윗부분 빈 공간에 띄운다.
@@ -453,6 +458,8 @@ private fun Flashcard(
     flipped: Boolean,
     onFlip: () -> Unit,
     onSwipe: (Int) -> Unit,
+    /** 앞면 오른쪽 위 편집 버튼. null 이면 보이지 않는다. 카드와 함께 움직이고, 뒷면에서는 보이지 않는다. */
+    onEdit: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val rotation by animateFloatAsState(
@@ -528,7 +535,12 @@ private fun Flashcard(
         ) {
             // 절반을 넘어가면 뒷면을 보여 준다. (뒷면은 다시 뒤집어 글자가 거울처럼 보이지 않게 한다)
             if (rotation <= 90f) {
-                FrontFace(card)
+                Box(Modifier.fillMaxSize()) {
+                    FrontFace(card)
+                    if (onEdit != null) {
+                        EditCardButton(onEdit, Modifier.align(Alignment.TopEnd).padding(12.dp))
+                    }
+                }
             } else {
                 Box(Modifier.graphicsLayer { rotationY = 180f }) { BackFace(card) }
             }
@@ -665,6 +677,22 @@ private fun Face(content: @Composable ColumnScope.() -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
             content = content,
         )
+    }
+}
+
+/** 플래시 카드 오른쪽 위의 정사각형 편집 버튼. */
+@Composable
+private fun EditCardButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = Paper,
+        border = BorderStroke(1.dp, Line),
+        modifier = modifier.size(40.dp).semantics { contentDescription = "단어 수정" },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text("✎", fontSize = 18.sp, color = Muted)
+        }
     }
 }
 

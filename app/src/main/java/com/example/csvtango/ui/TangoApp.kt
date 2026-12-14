@@ -161,6 +161,7 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker, notice: Snackb
             onBack = vm::back,
             onAdd = vm::goSingleWordAdd,
             onStudy = vm::openSingleWords,
+            onEdit = vm::goSingleWordEdit,
             onDelete = vm::deleteSingleWord,
         )
 
@@ -169,6 +170,17 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker, notice: Snackb
             onBack = { vm.goSingleWordTopic() },
             onSave = vm::addSingleWord,
         )
+
+        Screen.WORD_EDIT -> vm.editingCard?.let { card ->
+            val topic = vm.editingTopic
+            SingleWordAddScreen(
+                topicTitle = topic?.title.orEmpty(),
+                onBack = vm::leaveWordEdit,
+                onSave = vm::updateCard,
+                initial = card,
+                withExample = topic?.singleWord == false,
+            )
+        }
 
         Screen.SENTENCES -> SentenceListScreen(
             sets = vm.sentenceSets,
@@ -264,6 +276,7 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker, notice: Snackb
                 onStartQuiz = { speaker.stop(); vm.startStudyQuiz(it) },
                 onToggleBookmark = vm::toggleBookmark,
                 onToggleBookmarkAt = vm::toggleBookmarkAt,
+                onEdit = vm::editCurrentCard,
                 notice = notice,
             )
         }
