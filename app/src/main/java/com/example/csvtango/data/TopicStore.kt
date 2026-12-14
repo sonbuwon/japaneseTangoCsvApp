@@ -16,7 +16,7 @@ class TopicStore(context: Context) {
         val raw = prefs.getString(KEY_TOPICS, null) ?: return emptyList()
         return try {
             val array = JSONArray(raw)
-            (0 until array.length()).mapNotNull { array.optJSONObject(it)?.toTopic() }
+            migrateSingleWords((0 until array.length()).mapNotNull { array.optJSONObject(it)?.toTopic() })
         } catch (e: JSONException) {
             emptyList()
         }
@@ -88,6 +88,7 @@ class TopicStore(context: Context) {
         if (folderId != null) put("folderId", folderId)
         if (emoji != null) put("emoji", emoji)
         if (color != null) put("color", color)
+        if (singleWord) put("singleWord", true)
         put("cards", JSONArray().apply { cards.forEach { put(it.toJson()) } })
     }
 
@@ -110,6 +111,7 @@ class TopicStore(context: Context) {
             folderId = optString("folderId").ifEmpty { null },
             emoji = optString("emoji").ifEmpty { null },
             color = if (has("color")) optLong("color") else null,
+            singleWord = optBoolean("singleWord"),
             cards = (0 until cardsJson.length()).mapNotNull { cardsJson.optJSONObject(it)?.toCard() },
         )
     }

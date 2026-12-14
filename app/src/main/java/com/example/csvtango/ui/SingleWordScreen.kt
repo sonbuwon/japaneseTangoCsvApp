@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.csvtango.data.Card
+import com.example.csvtango.data.Topic
 import com.example.csvtango.ui.theme.Accent
 import com.example.csvtango.ui.theme.FieldBg
 import com.example.csvtango.ui.theme.Gold
@@ -49,11 +51,202 @@ import com.example.csvtango.ui.theme.Paper
 import com.example.csvtango.ui.theme.Sheet
 
 /**
- * 개별 단어 암기: 한 단어씩 추가한 단어 목록.
+ * 개별 단어 암기: 개별 단어 주제 목록.
+ * [+ 주제]로 주제를 먼저 만들고, 주제를 누르면 그 주제의 단어 목록으로 가서 단어를 하나씩 추가한다.
+ */
+@Composable
+fun SingleWordTopicListScreen(
+    topics: List<Topic>,
+    onBack: () -> Unit,
+    onOpen: (Topic) -> Unit,
+    onAdd: (String) -> String?,
+    onRename: (Topic, String) -> String?,
+    onDelete: (Topic) -> Unit,
+) {
+    var adding by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<Topic?>(null) }
+    var pendingDelete by remember { mutableStateOf<Topic?>(null) }
+
+    Column(Modifier.fillMaxSize().background(Paper)) {
+        TopBar {
+            BackButton(onBack)
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("개별 단어 암기", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                Text("単語", fontSize = 12.sp, color = Muted)
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (topics.isEmpty()) "" else "주제 ${topics.size}개",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Muted,
+                    )
+                    PrimaryButton("+ 주제", { adding = true })
+                }
+            }
+
+            if (topics.isEmpty()) {
+                item {
+                    EmptyHint(
+                        "아직 만든 주제가 없습니다.",
+                        "위의 [+ 주제]로 주제를 먼저 만들고, 그 안에 단어를 추가해 보세요.",
+                    )
+                }
+            }
+
+            items(topics, key = { it.id }) { topic ->
+                SingleWordTopicItem(
+                    topic = topic,
+                    onClick = { onOpen(topic) },
+                    onRename = { renaming = topic },
+                    onDelete = { pendingDelete = topic },
+                )
+            }
+
+            item { Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
+        }
+    }
+
+    if (adding) {
+        TopicNameDialog(
+            title = "주제 추가",
+            initial = "",
+            confirm = "추가",
+            onDismiss = { adding = false },
+            onConfirm = { name -> onAdd(name).also { if (it == null) adding = false } },
+        )
+    }
+
+    renaming?.let { topic ->
+        TopicNameDialog(
+            title = "주제 이름 변경",
+            initial = topic.title,
+            confirm = "저장",
+            onDismiss = { renaming = null },
+            onConfirm = { name -> onRename(topic, name).also { if (it == null) renaming = null } },
+        )
+    }
+
+    pendingDelete?.let { topic ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("주제 삭제") },
+            text = {
+                Text(
+                    if (topic.cards.isEmpty()) "\"${topic.title}\" 주제를 삭제할까요?"
+                    else "\"${topic.title}\" 주제와 그 안의 단어 ${topic.cards.size}개를 모두 삭제할까요?",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { onDelete(topic); pendingDelete = null }) { Text("삭제", color = Accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("취소", color = Muted) }
+            },
+            containerColor = Sheet,
+        )
+    }
+}
+
+@Composable
+private fun SingleWordTopicItem(topic: Topic, onClick: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = Sheet,
+        border = BorderStroke(1.dp, Line),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    topic.title,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val bookmarks = topic.cards.count { it.bookmarked }
+                Text(
+                    "단어 ${topic.cards.size}개" + if (bookmarks > 0) " · ★ $bookmarks" else "",
+                    fontSize = 13.sp,
+                    color = Muted,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+            IconAction("✎", "주제 이름 변경", onClick = onRename)
+            IconAction("✕", "주제 삭제", onClick = onDelete)
+        }
+    }
+}
+
+/** 주제 이름을 적는 대화 상자. [onConfirm] 이 문구를 돌려주면 닫지 않고 그 문구를 보여 준다. */
+@Composable
+private fun TopicNameDialog(
+    title: String,
+    initial: String,
+    confirm: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> String?,
+) {
+    var name by remember { mutableStateOf(initial) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; error = null },
+                    placeholder = { Text("예: 음식", color = Muted) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    colors = fieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let { StatusBox(Status(it, ok = false)) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { error = onConfirm(name) }) { Text(confirm, color = Accent) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("취소", color = Muted) }
+        },
+        containerColor = Sheet,
+    )
+}
+
+/**
+ * 개별 단어 주제 하나의 단어 목록.
  * [카드 학습]이나 단어를 누르면 기존 단어 카드와 같은 학습 화면으로 간다.
  */
 @Composable
 fun SingleWordListScreen(
+    title: String,
     words: List<Card>,
     onBack: () -> Unit,
     onAdd: () -> Unit,
@@ -70,8 +263,16 @@ fun SingleWordListScreen(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("개별 단어 암기", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Text("単語", fontSize = 12.sp, color = Muted)
+                Text(
+                    title,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Text("개별 단어", fontSize = 12.sp, color = Muted)
             }
         }
 
@@ -100,7 +301,12 @@ fun SingleWordListScreen(
             }
 
             if (words.isEmpty()) {
-                item { EmptySingleWords() }
+                item {
+                    EmptyHint(
+                        "아직 추가한 단어가 없습니다.",
+                        "위의 [+ 추가]로 단어를 하나씩 넣어 보세요.",
+                    )
+                }
             }
 
             itemsIndexed(words) { index, card ->
@@ -180,20 +386,20 @@ private fun SingleWordItem(card: Card, onClick: () -> Unit, onDelete: () -> Unit
 }
 
 @Composable
-private fun EmptySingleWords() {
+private fun EmptyHint(message: String, hint: String) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = 56.dp, horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("🃏", fontSize = 40.sp)
         Text(
-            "아직 추가한 단어가 없습니다.",
+            message,
             fontSize = 15.sp,
             color = Ink,
             modifier = Modifier.padding(top = 12.dp),
         )
         Text(
-            "위의 [+ 추가]로 단어를 하나씩 넣어 보세요.",
+            hint,
             fontSize = 14.sp,
             color = Muted,
             modifier = Modifier.padding(top = 4.dp),
@@ -201,9 +407,10 @@ private fun EmptySingleWords() {
     }
 }
 
-/** 개별 단어 추가: 일본어 단어 / 히라가나 / 한국어 뜻. 히라가나와 뜻은 꼭 적어야 한다. */
+/** 개별 단어 추가: 일본어 단어 / 히라가나 / 한국어 뜻. 히라가나와 뜻은 꼭 적어야 한다. [topicTitle] 주제에 넣는다. */
 @Composable
 fun SingleWordAddScreen(
+    topicTitle: String,
     onBack: () -> Unit,
     onSave: (jp: String, kana: String, ko: String) -> Boolean,
 ) {
@@ -223,7 +430,21 @@ fun SingleWordAddScreen(
     Column(Modifier.fillMaxSize().background(Paper)) {
         TopBar {
             BackButton(onBack)
-            Text("단어 추가", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("단어 추가", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                Text(
+                    topicTitle,
+                    fontSize = 12.sp,
+                    color = Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
         }
 
         Column(
@@ -279,16 +500,19 @@ private fun WordField(
             singleLine = true,
             shape = RoundedCornerShape(10.dp),
             keyboardOptions = KeyboardOptions(imeAction = imeAction),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Sheet,
-                unfocusedContainerColor = FieldBg,
-                focusedBorderColor = Accent,
-                unfocusedBorderColor = Line,
-                cursorColor = Accent,
-                focusedTextColor = Ink,
-                unfocusedTextColor = Ink,
-            ),
+            colors = fieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
     }
 }
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Sheet,
+    unfocusedContainerColor = FieldBg,
+    focusedBorderColor = Accent,
+    unfocusedBorderColor = Line,
+    cursorColor = Accent,
+    focusedTextColor = Ink,
+    unfocusedTextColor = Ink,
+)

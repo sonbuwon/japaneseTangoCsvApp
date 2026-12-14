@@ -49,10 +49,13 @@ enum class Screen {
 
     QUIZ,
 
-    /** 개별 단어 암기: 한 단어씩 직접 추가한 단어 목록. 누르면 카드 학습으로 간다 */
+    /** 개별 단어 암기: 개별 단어 주제 목록. [+ 주제]로 주제를 만들고, 누르면 그 주제의 단어 목록으로 간다 */
     SINGLE_WORDS,
 
-    /** 개별 단어 추가: 일본어·히라가나·한국어 뜻을 적는다 */
+    /** 개별 단어 주제 하나의 단어 목록. 누르면 카드 학습으로 간다 */
+    SINGLE_WORD_TOPIC,
+
+    /** 개별 단어 추가: 열어 둔 주제에 일본어·히라가나·한국어 뜻을 적어 넣는다 */
     SINGLE_WORD_ADD,
 
     /** 문장 암기: 문장 세트 목록 */
@@ -74,10 +77,10 @@ const val SENTENCE_BOOKMARKS = "__sentence_bookmarks__"
 const val BOOKMARK_SOURCE = "__bookmarks__"
 
 /**
- * 개별 단어 암기에서 한 단어씩 추가한 단어들을 담는 주제의 id.
- * 다른 주제처럼 저장해 카드 학습·북마크·시험을 그대로 쓰지만, 암기 화면의 주제 목록에는 보이지 않는다.
+ * 주제 시험 화면에서 개별 단어 주제들을 한데 묶어 보여 주는 가상 폴더의 id. 폴더 id 와 겹치지 않는다.
+ * 개별 단어 주제는 다른 주제처럼 저장해 카드 학습·북마크·시험을 그대로 쓰지만, 암기 화면의 주제 목록에는 보이지 않는다.
  */
-const val SINGLE_WORDS_ID = "__single_words__"
+const val SINGLE_WORDS_FOLDER = "__single_words_folder__"
 
 const val SINGLE_WORDS_TITLE = "개별 단어"
 
@@ -215,7 +218,7 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
             Screen.BOOKMARKS -> goMemorize()
             Screen.UPLOAD -> goMemorize()
             Screen.STUDY -> when {
-                studyFromSingleWords -> goSingleWords()
+                studyFromSingleWords -> goSingleWordTopic()
                 studyFromBookmarks -> goBookmarks()
                 else -> goMemorize()
             }
@@ -224,7 +227,8 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
             Screen.QUIZ_RANGE -> if (quizRangeStep > 0) goQuizRange(quizRangeStep - 1) else goQuizSetup()
             Screen.QUIZ -> leaveQuiz()
             Screen.SINGLE_WORDS -> goHome()
-            Screen.SINGLE_WORD_ADD -> goSingleWords()
+            Screen.SINGLE_WORD_TOPIC -> goSingleWords()
+            Screen.SINGLE_WORD_ADD -> goSingleWordTopic()
             Screen.SENTENCES -> goHome()
             Screen.SENTENCE_UPLOAD -> goSentences()
             Screen.SENTENCE_STUDY -> goSentences()
@@ -272,7 +276,7 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
     fun moveTopic(topic: Topic, delta: Int) {
         val current = topics.find { it.id == topic.id } ?: return
         val folder = folderOf(current)
-        val next = topics.moveAmong(current, delta) { it.id != SINGLE_WORDS_ID && folderOf(it) == folder }
+        val next = topics.moveAmong(current, delta) { it.singleWord == current.singleWord && folderOf(it) == folder }
         if (next !== topics) update(next)
     }
 
@@ -299,25 +303,29 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
 
     /** [folderId] 폴더(null 이면 폴더 밖)에 든 주제들. 목록 순서 그대로. 개별 단어 주제는 넣지 않는다. */
     fun topicsIn(folderId: String?): List<Topic> =
-        topics.filter { it.id != SINGLE_WORDS_ID && folderOf(it) == folderId }
+        topics.filter { !it.singleWord && folderOf(it) == folderId }
 
-    /** 개별 단어가 하나라도 있으면 그 주제. 북마크·시험 목록에서 폴더 밖 주제 맨 뒤에 둔다. */
-    private val singleWordsTopic: Topic?
-        get() = topics.find { it.id == SINGLE_WORDS_ID && it.cards.isNotEmpty() }
+    /** 단어가 하나라도 있는 개별 단어 주제들. 북마크·시험 목록에서 폴더 밖 주제 뒤에 둔다. */
+    private val studyableSingleWordTopics: List<Topic>
+        get() = singleWordTopics.filter { it.cards.isNotEmpty() }
 
-    /** 암기 화면에 보이는 주제가 있는지. (개별 단어는 따로 센다) */
+    /** 암기 화면에 보이는 주제가 있는지. (개별 단어 주제는 따로 센다) */
     val hasMemorizeTopics: Boolean
-        get() = topics.any { it.id != SINGLE_WORDS_ID }
+        get() = topics.any { !it.singleWord }
 
-    /** 암기 화면에 보이는 순서: 폴더 순서대로 그 안의 주제, 그다음 폴더 밖 주제, 마지막에 개별 단어. */
+    /** 암기 화면에 보이는 순서: 폴더 순서대로 그 안의 주제, 그다음 폴더 밖 주제, 마지막에 개별 단어 주제. */
     val orderedTopics: List<Topic>
-        get() = folders.flatMap { topicsIn(it.id) } + topicsIn(null) + listOfNotNull(singleWordsTopic)
+        get() = folders.flatMap { topicsIn(it.id) } + topicsIn(null) + studyableSingleWordTopics
 
-    /** [orderedTopics] 를 폴더별로 묶은 것. 폴더 밖 주제(개별 단어 포함)는 null 폴더로, 빈 폴더는 뺀다. */
+    /**
+     * [orderedTopics] 를 폴더별로 묶은 것. 폴더 밖 주제는 null 폴더로, 개별 단어 주제는 '개별 단어' 가상 폴더로
+     * 묶는다. 빈 폴더는 뺀다.
+     */
     val topicGroups: List<Pair<Folder?, List<Topic>>>
         get() = (
             folders.map<Folder, Pair<Folder?, List<Topic>>> { it to topicsIn(it.id) } +
-                (null to topicsIn(null) + listOfNotNull(singleWordsTopic))
+                (null to topicsIn(null)) +
+                (Folder(SINGLE_WORDS_FOLDER, SINGLE_WORDS_TITLE, 0L) to studyableSingleWordTopics)
             ).filter { it.second.isNotEmpty() }
 
     fun enterFolder(folder: Folder) {
@@ -365,9 +373,16 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
 
     /* ---------------- 개별 단어 암기 ---------------- */
 
-    /** 한 단어씩 추가한 단어들. 추가한 순서대로. */
-    val singleWords: List<Card>
-        get() = topics.find { it.id == SINGLE_WORDS_ID }?.cards.orEmpty()
+    /** 개별 단어 주제들. 만든 순서대로. */
+    val singleWordTopics: List<Topic>
+        get() = topics.filter { it.singleWord }
+
+    /** 개별 단어 암기에서 열어 둔 주제의 id. */
+    private var openSingleWordTopicId by mutableStateOf<String?>(null)
+
+    /** 개별 단어 암기에서 열어 둔 주제. 지워졌으면 null. */
+    val openSingleWordTopic: Topic?
+        get() = openSingleWordTopicId?.let { id -> topics.find { it.id == id && it.singleWord } }
 
     fun goSingleWords() {
         session = null
@@ -375,48 +390,73 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.SINGLE_WORDS
     }
 
+    /** 개별 단어 주제 하나의 단어 목록을 연다. [topic] 을 주지 않으면 열어 둔 주제로 돌아간다. */
+    fun goSingleWordTopic(topic: Topic? = null) {
+        if (topic != null) openSingleWordTopicId = topic.id
+        session = null
+        studyFromSingleWords = false
+        screen = if (openSingleWordTopic != null) Screen.SINGLE_WORD_TOPIC else Screen.SINGLE_WORDS
+    }
+
     fun goSingleWordAdd() {
+        if (openSingleWordTopic == null) return goSingleWords()
         screen = Screen.SINGLE_WORD_ADD
     }
 
     /**
-     * 개별 단어를 하나 추가한다. 히라가나와 한국어 뜻은 꼭 있어야 하고(시험 채점에 쓴다),
+     * 개별 단어 주제를 만든다. 이름이 비었거나 같은 이름의 개별 단어 주제가 이미 있으면 만들지 않는다.
+     * 만들었으면 null, 아니면 알려 줄 문구.
+     */
+    fun addSingleWordTopic(title: String): String? {
+        val name = title.trim()
+        if (name.isEmpty()) return "주제 이름을 입력해 주세요."
+        if (singleWordTopics.any { it.title == name }) return "같은 이름의 주제가 이미 있습니다."
+        update(topics + Topic(newId(), name, emptyList(), System.currentTimeMillis(), singleWord = true))
+        return null
+    }
+
+    /** 개별 단어 주제의 이름을 바꾼다. 실패하면 알려 줄 문구. */
+    fun renameSingleWordTopic(topic: Topic, title: String): String? {
+        val name = title.trim()
+        if (name.isEmpty()) return "주제 이름을 입력해 주세요."
+        if (singleWordTopics.any { it.id != topic.id && it.title == name }) return "같은 이름의 주제가 이미 있습니다."
+        update(topics.map { if (it.id == topic.id) it.copy(title = name) else it })
+        return null
+    }
+
+    /**
+     * 열어 둔 주제에 개별 단어를 하나 추가한다. 히라가나와 한국어 뜻은 꼭 있어야 하고(시험 채점에 쓴다),
      * 일본어가 비어 있으면 히라가나를 그대로 쓴다. 추가했으면 true.
      */
     fun addSingleWord(jp: String, kana: String, ko: String): Boolean {
+        val topic = openSingleWordTopic ?: return false
         val reading = kana.trim()
         val meaning = ko.trim()
         if (reading.isEmpty() || meaning.isEmpty()) return false
         val card = Card(jp = jp.trim().ifEmpty { reading }, kana = reading, ko = meaning)
-        val existing = topics.find { it.id == SINGLE_WORDS_ID }
-        update(
-            if (existing == null) {
-                topics + Topic(SINGLE_WORDS_ID, SINGLE_WORDS_TITLE, listOf(card), System.currentTimeMillis())
-            } else {
-                topics.map { if (it.id == SINGLE_WORDS_ID) it.copy(cards = it.cards + card) else it }
-            },
-        )
+        update(topics.map { if (it.id == topic.id) it.copy(cards = it.cards + card) else it })
         return true
     }
 
-    /** 개별 단어 [index] 번째를 지운다. 뒤 단어들의 자리가 당겨지므로 마지막으로 보던 위치는 잊는다. */
+    /** 열어 둔 주제의 [index] 번째 단어를 지운다. 뒤 단어들의 자리가 당겨지므로 마지막으로 보던 위치는 잊는다. */
     fun deleteSingleWord(index: Int) {
-        if (index !in singleWords.indices) return
+        val topic = openSingleWordTopic ?: return
+        if (index !in topic.cards.indices) return
         update(
-            topics.map { topic ->
-                if (topic.id != SINGLE_WORDS_ID) topic
-                else topic.copy(cards = topic.cards.filterIndexed { i, _ -> i != index })
+            topics.map { t ->
+                if (t.id != topic.id) t
+                else t.copy(cards = t.cards.filterIndexed { i, _ -> i != index })
             },
         )
-        store.clearPosition(SINGLE_WORDS_ID)
-        store.clearPosition("$BOOKMARK_SOURCE:$SINGLE_WORDS_ID")
+        store.clearPosition(topic.id)
+        store.clearPosition("$BOOKMARK_SOURCE:${topic.id}")
     }
 
-    /** 개별 단어를 카드로 학습한다. [index] 를 주면 그 단어부터, 아니면 마지막으로 보던 단어부터. */
+    /** 열어 둔 주제의 단어를 카드로 학습한다. [index] 를 주면 그 단어부터, 아니면 마지막으로 보던 단어부터. */
     fun openSingleWords(index: Int? = null) {
-        val topic = topics.find { it.id == SINGLE_WORDS_ID } ?: return
+        val topic = openSingleWordTopic ?: return
         if (topic.cards.isEmpty()) return
-        start(SINGLE_WORDS_ID, SINGLE_WORDS_TITLE, topic.studyCards(), fromBookmarks = false)
+        start(topic.id, topic.title, topic.studyCards(), fromBookmarks = false)
         studyFromSingleWords = true
         if (index != null) session = session?.let { it.copy(index = index.coerceIn(0, it.cards.lastIndex)) }
     }

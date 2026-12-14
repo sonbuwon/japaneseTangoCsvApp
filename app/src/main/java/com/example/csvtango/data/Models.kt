@@ -29,11 +29,31 @@ data class Topic(
     val emoji: String? = null,
     /** 암기 목록에서 주제 칸의 배경색(ARGB). null 이면 기본 배경. */
     val color: Long? = null,
+    /** 개별 단어 암기에서 만든 주제인지. 이런 주제는 암기 화면의 주제 목록에 보이지 않는다. */
+    val singleWord: Boolean = false,
 ) {
     /** 표시 칸에 보여 줄 글자. 이모티콘이 있으면 이모티콘, 없으면 제목 앞글자. */
     val badgeText: String
         get() = emoji ?: title.trim().take(1).uppercase().ifEmpty { "語" }
 }
+
+/** 개별 단어를 주제 없이 한 곳에 모아 두던 예전 주제의 id. */
+const val LEGACY_SINGLE_WORDS_ID = "__single_words__"
+
+/** 예전 개별 단어들을 옮겨 담는 주제의 이름. */
+const val DEFAULT_SINGLE_WORD_TOPIC = "기본"
+
+/**
+ * 예전에 주제 없이 저장한 개별 단어 묶음을 '기본' 개별 단어 주제로 바꾼다.
+ * id 는 그대로 두어 북마크·마지막 위치·시험 기록이 이어진다. 이미 바꾼 목록은 그대로 돌려준다.
+ */
+fun migrateSingleWords(topics: List<Topic>): List<Topic> =
+    if (topics.none { it.id == LEGACY_SINGLE_WORDS_ID && !it.singleWord }) topics
+    else topics.map {
+        if (it.id == LEGACY_SINGLE_WORDS_ID && !it.singleWord) {
+            it.copy(title = DEFAULT_SINGLE_WORD_TOPIC, singleWord = true, folderId = null)
+        } else it
+    }
 
 /** 주제 배경으로 고를 수 있는 색(ARGB). 어두운 바탕에서 본문 글자가 잘 읽히도록 어둡게 눌렀다. */
 val TOPIC_COLORS: List<Long> = listOf(

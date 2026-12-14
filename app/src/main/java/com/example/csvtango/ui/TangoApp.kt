@@ -146,8 +146,18 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker, notice: Snackb
             onSingleWords = vm::goSingleWords,
         )
 
-        Screen.SINGLE_WORDS -> SingleWordListScreen(
-            words = vm.singleWords,
+        Screen.SINGLE_WORDS -> SingleWordTopicListScreen(
+            topics = vm.singleWordTopics,
+            onBack = vm::back,
+            onOpen = vm::goSingleWordTopic,
+            onAdd = vm::addSingleWordTopic,
+            onRename = vm::renameSingleWordTopic,
+            onDelete = vm::deleteTopic,
+        )
+
+        Screen.SINGLE_WORD_TOPIC -> SingleWordListScreen(
+            title = vm.openSingleWordTopic?.title.orEmpty(),
+            words = vm.openSingleWordTopic?.cards.orEmpty(),
             onBack = vm::back,
             onAdd = vm::goSingleWordAdd,
             onStudy = vm::openSingleWords,
@@ -155,7 +165,8 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker, notice: Snackb
         )
 
         Screen.SINGLE_WORD_ADD -> SingleWordAddScreen(
-            onBack = vm::goSingleWords,
+            topicTitle = vm.openSingleWordTopic?.title.orEmpty(),
+            onBack = { vm.goSingleWordTopic() },
             onSave = vm::addSingleWord,
         )
 
