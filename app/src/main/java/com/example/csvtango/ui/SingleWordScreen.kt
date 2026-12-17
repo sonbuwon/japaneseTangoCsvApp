@@ -1,7 +1,11 @@
 package com.example.csvtango.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +38,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -242,7 +249,7 @@ private fun TopicNameDialog(
 
 /**
  * 개별 단어 주제 하나의 단어 목록.
- * [카드 학습]이나 단어를 누르면 기존 단어 카드와 같은 학습 화면으로 간다.
+ * 단어를 누르면 그 단어부터 기존 단어 카드와 같은 학습 화면으로 간다.
  */
 @Composable
 fun SingleWordListScreen(
@@ -253,12 +260,31 @@ fun SingleWordListScreen(
     onStudy: (Int?) -> Unit,
     onEdit: (Int) -> Unit,
     onDelete: (Int) -> Unit,
+    moveTargets: List<Topic>,
+    onMove: (Int, Topic) -> Unit,
+    onReorder: (List<Int>) -> Unit,
 ) {
     var pendingDelete by remember { mutableStateOf<Int?>(null) }
+    var pendingMove by remember { mutableStateOf<Int?>(null) }
+
+    // 순서 변경 모드: 단어를 꾹 누르면 들어간다. 새 순서를 예전 자리(index)들로 들고 있다가 [완료]에 한꺼번에 저장한다.
+    var draft by remember { mutableStateOf<List<Int>?>(null) }
+    val reordering = draft != null
+    val finishReorder = {
+        draft?.let(onReorder)
+        draft = null
+    }
+    // 순서 변경 중에 단어 수가 바뀌면(다른 곳에서 지워지는 등) 그 순서는 버린다.
+    if (draft != null && draft?.size != words.size) draft = null
+    BackHandler(enabled = reordering) { finishReorder() }
+
+    val listState = rememberLazyListState()
+    val reorder = rememberReorderState(listState)
+    val shown: List<Int> = draft ?: words.indices.toList()
 
     Column(Modifier.fillMaxSize().background(Paper)) {
         TopBar {
-            BackButton(onBack)
+            BackButton(if (reordering) finishReorder else onBack)
             Row(
                 Modifier.weight(1f),
                 verticalAlignment = Alignment.Bottom,
@@ -278,6 +304,7 @@ fun SingleWordListScreen(
         }
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -288,15 +315,25 @@ fun SingleWordListScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        if (words.isEmpty()) "" else "단어 ${words.size}개",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Muted,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (reordering) {
+                        Column(Modifier.weight(1f)) {
+                            Text("순서 변경 중", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Accent)
+                            Text(
+                                "≡ 를 끌어 순서를 바꾸세요.",
+                                fontSize = 12.sp,
+                                color = Muted,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        GhostButton("완료", finishReorder)
+                    } else {
+                        Text(
+                            if (words.isEmpty()) "" else "단어 ${words.size}개",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Muted,
+                        )
                         PrimaryButton("+ 추가", onAdd)
-                        if (words.isNotEmpty()) GhostButton("카드 학습", { onStudy(null) })
                     }
                 }
             }
@@ -310,12 +347,29 @@ fun SingleWordListScreen(
                 }
             }
 
-            itemsIndexed(words) { index, card ->
+            // key 는 저장된 자리(index). 순서 변경 중에는 새 순서로 늘어놓아도 같은 key 를 쓴다.
+            items(shown, key = { it }) { index ->
+                val card = words.getOrNull(index) ?: return@items
+                val moveBy = { delta: Int ->
+                    draft = draft?.let { order ->
+                        val from = order.indexOf(index)
+                        val to = from + delta
+                        if (from < 0 || to !in order.indices) order
+                        else order.toMutableList().apply { add(to, removeAt(from)) }
+                    }
+                }
                 SingleWordItem(
                     card = card,
+                    reordering = reordering,
                     onClick = { onStudy(index) },
+                    onLongClick = { draft = words.indices.toList() },
                     onEdit = { onEdit(index) },
+                    onMove = { pendingMove = index },
                     onDelete = { pendingDelete = index },
+                    modifier = Modifier
+                        .animateItem(placementSpec = if (reorder.isDragging(index)) null else spring())
+                        .reorderable(reorder, index, enabled = reordering, groupKeys = shown, onMove = moveBy),
+                    handleModifier = Modifier.reorderHandle(reorder, index, groupKeys = shown, onMove = moveBy),
                 )
             }
 
@@ -342,15 +396,102 @@ fun SingleWordListScreen(
             containerColor = Sheet,
         )
     }
+
+    pendingMove?.let { index ->
+        val card = words.getOrNull(index)
+        if (card == null) {
+            pendingMove = null
+            return@let
+        }
+        AlertDialog(
+            onDismissRequest = { pendingMove = null },
+            title = { Text("주제 이동") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("\"${card.jp}\" 단어를 옮길 주제를 고르세요.", color = Ink)
+                    if (moveTargets.isEmpty()) {
+                        Text(
+                            "옮길 수 있는 다른 주제가 없습니다. 주제 목록에서 [+ 주제]로 먼저 만들어 주세요.",
+                            fontSize = 14.sp,
+                            color = Muted,
+                        )
+                    } else {
+                        Column(
+                            Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            moveTargets.forEach { target ->
+                                Surface(
+                                    onClick = { onMove(index, target); pendingMove = null },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = FieldBg,
+                                    border = BorderStroke(1.dp, Line),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            target.title,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text("단어 ${target.cards.size}개", fontSize = 13.sp, color = Muted)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { pendingMove = null }) { Text("취소", color = Muted) }
+            },
+            containerColor = Sheet,
+        )
+    }
 }
 
+/**
+ * 단어 한 칸. 누르면 카드 학습, 꾹 누르면 순서 변경 모드로 들어간다.
+ * 순서 변경 중에는 오른쪽 ≡ 손잡이([handleModifier])를 끌어 순서를 바꾼다.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SingleWordItem(card: Card, onClick: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun SingleWordItem(
+    card: Card,
+    reordering: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onEdit: () -> Unit,
+    onMove: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    handleModifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(16.dp)
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = shape,
         color = Sheet,
-        border = BorderStroke(1.dp, Line),
+        border = BorderStroke(1.dp, if (reordering) Accent.copy(alpha = .35f) else Line),
+        modifier = modifier
+            .clip(shape)
+            .combinedClickable(
+                enabled = !reordering,
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                },
+            ),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 14.dp),
@@ -368,10 +509,18 @@ private fun SingleWordItem(card: Card, onClick: () -> Unit, onEdit: () -> Unit, 
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (card.kana != card.jp) {
-                        Text(card.kana, fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
                     if (card.bookmarked) Text("★", fontSize = 14.sp, color = Gold)
+                }
+                // 히라가나는 일본어 단어 아래 줄에 같은 글자 크기로 둔다.
+                if (card.kana != card.jp) {
+                    Text(
+                        card.kana,
+                        fontSize = 18.sp,
+                        color = Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
                 }
                 Text(
                     card.ko,
@@ -382,8 +531,18 @@ private fun SingleWordItem(card: Card, onClick: () -> Unit, onEdit: () -> Unit, 
                     modifier = Modifier.padding(top = 3.dp),
                 )
             }
-            IconAction("✎", "단어 수정", onClick = onEdit)
-            IconAction("✕", "단어 삭제", onClick = onDelete)
+            if (reordering) {
+                Box(
+                    handleModifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("≡", fontSize = 24.sp, color = Muted)
+                }
+            } else {
+                IconAction("✎", "단어 수정", onClick = onEdit)
+                IconAction("⇄", "다른 주제로 이동", onClick = onMove)
+                IconAction("✕", "단어 삭제", onClick = onDelete)
+            }
         }
     }
 }

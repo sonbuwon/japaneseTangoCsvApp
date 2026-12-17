@@ -536,6 +536,43 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
         store.clearPosition("$BOOKMARK_SOURCE:${topic.id}")
     }
 
+    /**
+     * 열어 둔 개별 단어 주제의 단어 순서를 바꾼다. [order] 는 새 순서대로 늘어놓은 예전 자리(index)들이다.
+     * 예전 자리를 하나씩 빠짐없이 담고 있지 않으면 바꾸지 않는다. 순서가 바뀌면 학습 위치는 처음부터로 돌린다.
+     */
+    fun reorderSingleWords(order: List<Int>) {
+        val topic = openSingleWordTopic ?: return
+        if (order.sorted() != topic.cards.indices.toList()) return
+        if (order == topic.cards.indices.toList()) return
+        update(topics.map { t -> if (t.id != topic.id) t else t.copy(cards = order.map { t.cards[it] }) })
+        store.clearPosition(topic.id)
+        store.clearPosition("$BOOKMARK_SOURCE:${topic.id}")
+    }
+
+    /**
+     * 열어 둔 개별 단어 주제의 [index] 번째 단어를 다른 개별 단어 주제 [target] 의 맨 뒤로 옮긴다.
+     * 북마크 표시는 그대로 가져간다. 두 주제의 학습 위치는 처음부터로 돌린다.
+     */
+    fun moveSingleWord(index: Int, target: Topic) {
+        val topic = openSingleWordTopic ?: return
+        if (target.id == topic.id) return
+        if (topics.none { it.id == target.id && it.singleWord }) return
+        val card = topic.cards.getOrNull(index) ?: return
+        update(
+            topics.map { t ->
+                when (t.id) {
+                    topic.id -> t.copy(cards = t.cards.filterIndexed { i, _ -> i != index })
+                    target.id -> t.copy(cards = t.cards + card)
+                    else -> t
+                }
+            },
+        )
+        for (id in listOf(topic.id, target.id)) {
+            store.clearPosition(id)
+            store.clearPosition("$BOOKMARK_SOURCE:$id")
+        }
+    }
+
     /** 열어 둔 주제의 단어를 카드로 학습한다. [index] 를 주면 그 단어부터, 아니면 마지막으로 보던 단어부터. */
     fun openSingleWords(index: Int? = null) {
         val topic = openSingleWordTopic ?: return

@@ -1,5 +1,6 @@
 package com.example.csvtango.ui
 
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -143,4 +144,33 @@ fun Modifier.reorderable(
                 state.drag(key, amount.y, currentKeys, currentOnMove)
             }
         }
+}
+
+/**
+ * 손잡이: 꾹 누르지 않고 바로 끌어 [key] 항목의 순서를 바꾼다.
+ * 항목 자체에는 [reorderable] 을 함께 달아 끄는 동안 띄워 그리게 해야 한다.
+ */
+fun Modifier.reorderHandle(
+    state: ReorderState,
+    key: Any,
+    groupKeys: List<Any>,
+    onMove: (Int) -> Unit,
+): Modifier = composed {
+    val haptic = LocalHapticFeedback.current
+    val currentKeys by rememberUpdatedState(groupKeys)
+    val currentOnMove by rememberUpdatedState(onMove)
+
+    pointerInput(key) {
+        detectDragGestures(
+            onDragStart = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                state.start(key)
+            },
+            onDragEnd = { state.stop() },
+            onDragCancel = { state.stop() },
+        ) { change, amount ->
+            change.consume()
+            state.drag(key, amount.y, currentKeys, currentOnMove)
+        }
+    }
 }
