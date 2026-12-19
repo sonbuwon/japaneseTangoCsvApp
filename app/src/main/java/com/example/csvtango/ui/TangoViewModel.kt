@@ -429,6 +429,20 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * 개별 단어 주제들의 순서를 바꾼다. [order] 는 새 순서대로 늘어놓은 주제 id 들이다.
+     * 개별 단어 주제가 있던 자리들에 새 순서로 채워 넣으므로 다른 주제의 순서는 그대로다.
+     * 지금 있는 개별 단어 주제를 하나씩 빠짐없이 담고 있지 않으면 바꾸지 않는다.
+     */
+    fun reorderSingleWordTopics(order: List<String>) {
+        val current = singleWordTopics
+        if (order.size != current.size || order.toSet() != current.map { it.id }.toSet()) return
+        if (order == current.map { it.id }) return
+        val byId = current.associateBy { it.id }
+        val queue = ArrayDeque(order.map { byId.getValue(it) })
+        update(topics.map { if (it.singleWord) queue.removeFirst() else it })
+    }
+
+    /**
      * 입력한 단어를 다듬는다. 히라가나와 한국어 뜻은 꼭 있어야 하고(시험 채점에 쓴다),
      * 일본어가 비어 있으면 히라가나를 그대로 쓴다. 쓸 수 없으면 null.
      */

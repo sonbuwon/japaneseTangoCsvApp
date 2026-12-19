@@ -153,6 +153,7 @@ private fun Screens(vm: TangoViewModel, speaker: JapaneseSpeaker, notice: Snackb
             onAdd = vm::addSingleWordTopic,
             onRename = vm::renameSingleWordTopic,
             onDelete = vm::deleteTopic,
+            onReorder = vm::reorderSingleWordTopics,
         )
 
         Screen.SINGLE_WORD_TOPIC -> SingleWordListScreen(
