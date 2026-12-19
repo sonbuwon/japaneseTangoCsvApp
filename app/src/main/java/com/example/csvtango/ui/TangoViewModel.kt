@@ -460,11 +460,16 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** 열어 둔 주제에 개별 단어를 하나 추가한다. 추가했으면 true. */
+    /**
+     * 열어 둔 주제에 개별 단어를 하나 추가한다. 최근에 추가한 단어가 위에 오도록 맨 앞에 넣는다.
+     * 기존 단어들의 자리가 한 칸씩 밀리므로 마지막으로 보던 위치는 잊는다. 추가했으면 true.
+     */
     fun addSingleWord(input: Card): Boolean {
         val topic = openSingleWordTopic ?: return false
         val card = input.copy(bookmarked = false).normalized() ?: return false
-        update(topics.map { if (it.id == topic.id) it.copy(cards = it.cards + card) else it })
+        update(topics.map { if (it.id == topic.id) it.copy(cards = listOf(card) + it.cards) else it })
+        store.clearPosition(topic.id)
+        store.clearPosition("$BOOKMARK_SOURCE:${topic.id}")
         return true
     }
 
@@ -564,7 +569,7 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 열어 둔 개별 단어 주제의 [index] 번째 단어를 다른 개별 단어 주제 [target] 의 맨 뒤로 옮긴다.
+     * 열어 둔 개별 단어 주제의 [index] 번째 단어를 다른 개별 단어 주제 [target] 의 맨 앞으로 옮긴다.
      * 북마크 표시는 그대로 가져간다. 두 주제의 학습 위치는 처음부터로 돌린다.
      */
     fun moveSingleWord(index: Int, target: Topic) {
@@ -576,7 +581,7 @@ class TangoViewModel(app: Application) : AndroidViewModel(app) {
             topics.map { t ->
                 when (t.id) {
                     topic.id -> t.copy(cards = t.cards.filterIndexed { i, _ -> i != index })
-                    target.id -> t.copy(cards = t.cards + card)
+                    target.id -> t.copy(cards = listOf(card) + t.cards)
                     else -> t
                 }
             },
